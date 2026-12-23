@@ -1,4 +1,4 @@
-# Ladybyte XML
+# LBX
 
 **This code was written using AI**, including the compiler, UI extensions,
 example, tests and documentation. Human review is required before submission.
@@ -15,6 +15,27 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/build/install"
 ```
 
+## Translation profiles
+
+The CLI and C++ parser default to the [LBX 0.1 draft](SPECIFICATION.md)
+core. Every element is a C++ factory or constructor. Fragments call
+`Fragment(...)` in the current scope. Named attributes initialize
+`NameProps` in source order, or use `props={expression}` alone to pass an
+existing object. Source files must be UTF-8. Nesting is limited to 256 levels.
+
+```sh
+build/lbxc tests/core.lbx --profile core -o build/core.cc
+```
+
+For existing Ladybyte projects, pass `--profile ladybyte` to the CLI or
+use `parse(source, false, Profile::ladybyte)` in C++. This enables widget
+setters, event and binding prefixes, runtime styles and Ladybyte fragments.
+Use the same profile for syntax checks and dependency discovery.
+
+The existing `ladybyte_add_lbx_sources` CMake helper defaults to Ladybyte
+for compatibility. Use `ladybyte_add_lbx_sources(app main.lbx PROFILE core)`
+for independent C++ targets.
+
 ## Using LBX with Ladybyte
 
 Clone [Ladybyte](https://github.com/noon-in-jar/ladybyte) as a sibling
@@ -22,7 +43,7 @@ directory named `ladybyte`. From this checkout, check the example and
 build it with Ladybyte's UI integration enabled.
 
 ```sh
-build/lbxc ../ladybyte/examples/lbx_desktop/editor.lbx --check
+build/lbxc ../ladybyte/examples/lbx_desktop/editor.lbx --profile ladybyte --check
 cmake -S ../ladybyte -B build-ladybyte -DLADYBYTE_BUILD_LBX=ON
 cmake --build build-ladybyte --target ladybyte-lbx-desktop
 ```

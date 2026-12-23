@@ -35,6 +35,7 @@ namespace ladybyte::lbx {
       bool take(std::string_view s);
       bool blanks();
       void until(std::string_view end, Location start, std::string what);
+      void validateUtf8();
       void logicalLine();
       // Consume an opaque C++ token, leaving structural punctuation to the parser.
       bool opaque();

@@ -32,6 +32,7 @@ namespace ladybyte::lbx {
         std::string out;
         std::string file;
         std::size_t line = 1;
+        bool ladybyte = false;
         bool inScope = false;
 
         void write(std::string_view code) {
@@ -107,7 +108,14 @@ namespace ladybyte::lbx {
 
         void element(const Node& n, bool menuChild) {
           auto name = n.value;
-          auto base = name.substr(name.rfind(':') == name.npos ? 0 : name.rfind(':') + 1);
+          // Only the Ladybyte profile recognizes widget names.
+          std::string_view base;
+          if (ladybyte) {
+            base = name;
+            if (auto colon = base.rfind(':'); colon != base.npos) {
+              base.remove_prefix(colon + 1);
+            }
+          }
           bool fragment = n.kind == Kind::fragment;
           bool menu = base == "Menu" || base == "MenuItem";
           bool leaf = base == "Button" || base == "Label" || base == "CheckBox"
@@ -116,7 +124,7 @@ namespace ladybyte::lbx {
           bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
             && (name == base || name.starts_with("ladybyte::ui::declarative::")
               || name.starts_with(api));
-          bool builtin = fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+          bool builtin = (ladybyte && fragment) || menu || leaf || base == "Panel" || base == "FocusScope"
             || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
             || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar"
             || base == "Separator" || base == "TextInput" || base == "TextArea"
@@ -142,7 +150,7 @@ namespace ladybyte::lbx {
             auto& key = item.value;
             if (menu && key == (base == "Menu" ? "title" : "label")) {
               title = &item;
-            } else if (builtin || key == "key" || key.starts_with("on:")) {
+            } else if (ladybyte && key != "props" && (builtin || key == "key" || key.starts_with("on:"))) {
               methods.push_back(&item);
             } else {
               props.push_back(&item);
@@ -157,7 +165,9 @@ namespace ladybyte::lbx {
             write(api);
             write("Element<::ladybyte::ui::Separator>");
           } else if (fragment) {
-            write(api);
+            if (ladybyte) {
+              write(api);
+            }
             write("Fragment");
           } else {
             write(name);
@@ -205,7 +215,7 @@ namespace ladybyte::lbx {
           } else {
             for (auto child : children) {
               separator();
-              bool label = child->kind == Kind::text
+              bool label = ladybyte && child->kind == Kind::text
                 && (fragment || base == "Panel" || base == "FocusScope" || base == "Toolbar");
               if (label) {
                 write(api);
@@ -358,6 +368,7 @@ namespace ladybyte::lbx {
 
   std::string generate(const Node& unit, std::string_view filename) {
     Generator g;
+    g.ladybyte = unit.profile == Profile::ladybyte;
     if (!filename.empty()) {
       g.file = quote(filename);
       g.out = "#line 1 " + g.file + "\n";

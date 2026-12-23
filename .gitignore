@@ -1,1 +1,19 @@
-/build*/
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Clang tooling cache
+.cache/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Documentation site
+/docs/node_modules/
+/docs/.docusaurus/
+/docs/.generated/
+/docs/static/api/
+/tools/__pycache__/

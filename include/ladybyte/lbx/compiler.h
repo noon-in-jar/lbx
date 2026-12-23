@@ -6,6 +6,8 @@
 
 /// Build-time Ladybyte XML translation. All offsets count bytes.
 namespace ladybyte::lbx {
+  enum class Profile { core, ladybyte };
+
   /// One-based line and column in the input file.
   struct Location {
       std::size_t offset, line, column;
@@ -40,6 +42,8 @@ namespace ladybyte::lbx {
       std::vector<Node> children;
       /// Runtime dependencies of a top-level markup expression.
       std::vector<std::string> globals, scoped;
+      /// Translation profile of the parsed unit.
+      Profile profile = Profile::core;
   };
 
   /// Syntax error thrown by parse. The caller supplies the input filename.
@@ -52,7 +56,7 @@ namespace ladybyte::lbx {
 
   /// Parse one file without expanding macros. Optionally defer conditional errors to native
   /// preprocessing.
-  Node parse(std::string_view source, bool deferConditional = false);
+  Node parse(std::string_view source, bool deferConditional = false, Profile profile = Profile::core);
   /// Emit C++ from a parsed unit. An empty filename disables line directives.
   std::string generate(const Node& unit, std::string_view filename = {});
   /// Print syntax nodes with source positions.
@@ -61,11 +65,11 @@ namespace ladybyte::lbx {
   /// Pass the same source used to parse the unit.
   std::string dumpTokens(std::string_view source, const Node& unit);
   /// Check all branches, recovering at line boundaries after malformed markup.
-  std::vector<Diagnostic> checkSyntax(std::string_view source);
+  std::vector<Diagnostic> checkSyntax(std::string_view source, Profile profile = Profile::core);
   /// Collect local literal include dependencies recursively, in discovery order.
   /// @throws std::runtime_error for unreadable files or unresolved unconditional LBX includes.
   std::vector<std::filesystem::path> dependencies(const std::filesystem::path& input,
-    const std::vector<std::filesystem::path>& directories);
+    const std::vector<std::filesystem::path>& directories, Profile profile = Profile::core);
 }  // namespace ladybyte::lbx
 
 /**

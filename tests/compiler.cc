@@ -24,7 +24,7 @@ TEST_CASE("Fragments preserve children and normalize markup text") {
   auto source = R"(return <><Panel visible id='a&amp;b'>
   <!-- note --> <Label>  A
   &lt; B  </Label> {} {/* ignore */}</Panel></>;)";
-  auto tree = parse(source);
+  auto tree = parse(source, false, Profile::ladybyte);
   auto out = generate(tree);
   CHECK(out.find("Fragment(") != std::string::npos);
   CHECK(out.find("Label(\"A < B\")") != std::string::npos);
@@ -73,8 +73,8 @@ TEST_CASE("Malformed input has source diagnostics") {
 
 TEST_CASE("Attribute conflicts, boundaries and multiple errors are diagnosed") {
   CHECK(checkSyntax("return <1/>;\nreturn <B></C>;").size() == 2);
-  CHECK_THROWS_AS(parse("return <Button text='a'>b</Button>;"), Diagnostic);
-  CHECK_THROWS_AS(parse("return <Label bind:unknown={x}/>;"), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Button text='a'>b</Button>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Label bind:unknown={x}/>;", false, Profile::ladybyte), Diagnostic);
   CHECK(
     generate(parse("return <Component<ns::Counter> />;")) == "return Component<ns::Counter>();");
   auto out = generate(parse("auto x =\n#if X\n<A/>\n#else\n<B/>\n#endif\n;"));
@@ -88,7 +88,7 @@ TEST_CASE("Runtime styles are distinct from includes and obey lexical scope") {
 @style scoped "app://file.css";
 auto view(){ @style scoped "app://local.css"; return <Label/>; }
 auto other(){ return <Panel/>; })";
-  auto tree = parse(source);
+  auto tree = parse(source, false, Profile::ladybyte);
   CHECK(dumpTokens(source, tree).contains("scopedStyle"));
   auto code = generate(tree);
   CHECK(code.contains("#include \"a.h\""));
@@ -100,6 +100,50 @@ auto other(){ return <Panel/>; })";
          "@style scoped 123;",
          "@style \"bad\";",
          "void f(){@style \"app://x\";}"}) {
-    CHECK_THROWS_AS(parse(invalid), Diagnostic);
+    CHECK_THROWS_AS(parse(invalid, false, Profile::ladybyte), Diagnostic);
+  }
+}
+
+TEST_CASE("Core preserves ordinary properties and child arguments even on widget names") {
+  CHECK(generate(parse("return <><Button text='a' key={1}>b{2}</Button></>;"))
+    == "return Fragment(Button(ButtonProps{.text = \"a\", .key = (1)}, \"b\", (2)));");
+  CHECK(generate(parse("return <Panel props={make()}>a<!-- split -->b</Panel>;"))
+    == "return Panel((make()), \"a\", \"b\");");
+  CHECK(generate(parse("return <A class='card'/>;")) == "return A(AProps{.classes = \"card\"});");
+  CHECK(generate(parse("return <Image onClick={f} />;")) == "return Image(ImageProps{.onClick = (f)});");
+}
+
+TEST_CASE("Core rejects extensions and conflicting property forms") {
+  for (auto input : {"return <A class classes/>;", "return <A classes class/>;",
+         "return <A props/>;", "return <A props='p'/>;",
+         "return <A props={p} x/>;", "return <A x props={p}/>;",
+         "return <A props={p} key={1}/>;", "return <A on:Click={f}/>;",
+         "return <A bind:value={v}/>;", "@style \"app://main.css\";"}) {
+    INFO(input);
+    CHECK_THROWS_AS(parse(input), Diagnostic);
+    CHECK_FALSE(checkSyntax(input).empty());
+  }
+  auto source = "return <A props={p} key={1}/>;";
+  CHECK(generate(parse(source, false, Profile::ladybyte)) == "return auto(A((p)).key((1)));");
+}
+
+TEST_CASE("The documented markup nesting limit is inclusive") {
+  std::string nested = "<A/>";
+  for (int i = 1; i < 256; ++i) {
+    nested = "<>" + nested + "</>";
+  }
+  CHECK_NOTHROW(generate(parse("return " + nested + ";")));
+  CHECK_THROWS_AS(parse("return <>" + nested + "</>;"), Diagnostic);
+}
+
+TEST_CASE("UTF-8 validation covers protected regions and reports byte positions") {
+  CHECK(generate(parse("return <A>é 🌱</A>;")) == "return A(\"é 🌱\");");
+  for (auto bytes : {"\x80", "\xc0\xaf", "\xe0\x80\x80", "\xed\xa0\x80",
+         "\xf4\x90\x80\x80", "\xf0\x9f"}) {
+    auto errors = checkSyntax(std::string("int x;\r\n// é") + bytes);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front().range.begin.line == 2);
+    CHECK(errors.front().range.begin.column == 6);
+    CHECK(errors.front().message.contains("UTF-8"));
   }
 }

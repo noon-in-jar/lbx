@@ -78,7 +78,7 @@ namespace ladybyte::lbx {
       }
     }
 
-    std::vector<Include> readIncludes(const fs::path& path, const std::string& source) {
+    std::vector<Include> readIncludes(const fs::path& path, const std::string& source, Profile profile) {
       try {
         if (path.extension() == ".lbx" || path.extension() == ".lbxh") {
           // Mask markup (including apostrophes in text) without shifting diagnostics.
@@ -88,7 +88,7 @@ namespace ladybyte::lbx {
               c = ' ';
             }
           }
-          directives(parse(source, true), lines);
+          directives(parse(source, true, profile), lines);
           return Includes(lines).read();
         }
         return Includes(source).read();
@@ -99,7 +99,7 @@ namespace ladybyte::lbx {
   }  // namespace
 
   std::vector<fs::path> dependencies(const fs::path& input,
-    const std::vector<fs::path>& directories) {
+    const std::vector<fs::path>& directories, Profile profile) {
     std::vector<fs::path> files{fs::absolute(input).lexically_normal()};
     std::set<fs::path> seen{fs::canonical(input)};
     for (std::size_t i = 0; i < files.size(); ++i) {
@@ -109,7 +109,7 @@ namespace ladybyte::lbx {
         throw std::runtime_error("cannot read " + path.string());
       }
       std::string source(std::istreambuf_iterator<char>{stream}, {});
-      for (auto& include : readIncludes(path, source)) {
+      for (auto& include : readIncludes(path, source, profile)) {
         auto dirs = directories;
         if (include.local) {
           dirs.insert(dirs.begin(), path.parent_path());

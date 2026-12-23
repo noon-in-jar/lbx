@@ -3,6 +3,10 @@ target_link_libraries(ladybyte-lbx-tests PRIVATE ladybyte::lbx Catch2::Catch2Wit
 catch_discover_tests(ladybyte-lbx-tests TEST_PREFIX "lbx.")
 
 if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(lbx-core-example)
+    ladybyte_add_lbx_sources(lbx-core-example core.lbx PROFILE core)
+    add_test(NAME lbx.core COMMAND lbx-core-example)
+
     add_test(NAME lbx.incremental COMMAND ${CMAKE_COMMAND}
         "-Dcompiler=$<TARGET_FILE:lbxc>" "-Dgenerator=${CMAKE_GENERATOR}"
         "-Droot=${CMAKE_CURRENT_BINARY_DIR}/incremental" "-Dconfig=$<CONFIG>"

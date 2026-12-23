@@ -1,0 +1,20 @@
+#include <string_view>
+
+namespace ui {
+template<class T> struct ButtonProps { T key; bool selected; };
+template<class T> int Button(ButtonProps<T> props, std::string_view text, int child) {
+  return props.selected && text == "Hello & 世界" ? props.key + child : -1;
+}
+}
+
+int Fragment(int a, int b) { return a + b; }
+int Label(int value) { return value; }
+
+int main() {
+  int calls = 0;
+  auto result = <::ui::Button<int> key={++calls} selected>
+    Hello   &amp; 世界
+    <>{/* ignored */}<Label props={2}/>{<Label props={3}/>}</>
+  </::ui::Button<int>>;
+  return result == 6 && calls == 1 ? 0 : 1;
+}

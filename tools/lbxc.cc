@@ -37,6 +37,7 @@ namespace {
 int main(int argc, char** argv) {
   fs::path input, output, depfile;
   std::vector<fs::path> dirs;
+  Profile profile = Profile::core;
   bool check = false, tokens = false, ast = false, defer = false;
   std::string source;
   try {
@@ -50,14 +51,23 @@ int main(int argc, char** argv) {
       };
       if (arg == "--help" || arg == "-h") {
         std::cout << "lbxc INPUT [-o OUTPUT] [-I DIR] [--depfile FILE] [--check] [--dump-tokens] "
-                     "[--dump-ast] [--defer-conditional]\n";
+                     "[--profile core|ladybyte] [--dump-ast] [--defer-conditional]\n";
         return 0;
       }
       if (arg == "--version") {
         std::cout << "lbxc 0.1.0\n";
         return 0;
       }
-      if (arg == "-o") {
+      if (arg == "--profile") {
+        std::string name = value();
+        if (name == "core") {
+          profile = Profile::core;
+        } else if (name == "ladybyte") {
+          profile = Profile::ladybyte;
+        } else {
+          throw std::runtime_error("unknown LBX profile: " + name);
+        }
+      } else if (arg == "-o") {
         output = value();
       } else if (arg == "-I") {
         dirs.emplace_back(value());
@@ -93,7 +103,7 @@ int main(int argc, char** argv) {
     }
     source.assign(std::istreambuf_iterator<char>{stream}, {});
     if (check && !defer) {
-      auto errors = checkSyntax(source);
+      auto errors = checkSyntax(source, profile);
       for (auto& d : errors) {
         std::cerr << d.format(input.string(), source) << '\n';
       }
@@ -101,7 +111,7 @@ int main(int argc, char** argv) {
         return 1;
       }
     }
-    auto tree = parse(source, defer);
+    auto tree = parse(source, defer, profile);
     if (tokens) {
       std::cout << dumpTokens(source, tree);
     }
@@ -109,7 +119,7 @@ int main(int argc, char** argv) {
       std::cout << dump(tree);
     }
     if (!depfile.empty() || !defer || !dirs.empty()) {
-      auto files = dependencies(input, dirs);
+      auto files = dependencies(input, dirs, profile);
       if (!depfile.empty()) {
         if (output.empty() || check || depfile == output) {
           throw std::runtime_error("depfile requires a distinct -o output");

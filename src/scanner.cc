@@ -4,7 +4,7 @@
 
 namespace ladybyte::lbx {
   bool initial(char c) {
-    return c == '_' || std::isalpha(static_cast<unsigned char>(c));
+    return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
   }
 
   bool identifier(char c) {
@@ -52,6 +52,36 @@ namespace ladybyte::lbx {
       error(start, "unterminated " + what);
     }
     advance(i - pos.offset + end.size());
+  }
+
+  void Scanner::validateUtf8() {
+    // Validate opaque C++ regions too. Keep offsets in bytes for diagnostics.
+    auto begin = pos;
+    while (!done()) {
+      auto start = pos;
+      auto lead = static_cast<unsigned char>(peek());
+      advance();
+      if (lead < 0x80) {
+        continue;
+      }
+      if (lead < 0xc2 || lead > 0xf4) {
+        error(start, "invalid UTF-8 leading byte");
+      }
+      int remaining = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+      // Exclude overlong encodings, surrogate code points and values above U+10FFFF.
+      auto second = static_cast<unsigned char>(peek());
+      if ((lead == 0xe0 && second < 0xa0) || (lead == 0xed && second >= 0xa0)
+        || (lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second >= 0x90)) {
+        error(start, "invalid UTF-8 code point");
+      }
+      while (remaining--) {
+        if ((peek() & 0xc0) != 0x80) {
+          error(start, "invalid UTF-8 continuation byte");
+        }
+        advance();
+      }
+    }
+    pos = begin;
   }
 
   void Scanner::logicalLine() {

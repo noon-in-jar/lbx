@@ -5,6 +5,7 @@
 namespace ladybyte::lbx {
   namespace {
     class Parser : public Scanner {
+        Profile profile;
         bool defer;
         std::vector<Diagnostic>* errors = nullptr;
         std::vector<bool> branches;
@@ -96,6 +97,9 @@ namespace ladybyte::lbx {
         Node attribute() {
           auto start = pos;
           auto attr = node(Kind::attribute, start, name(false));
+          if (profile == Profile::core && attr.value.contains(':')) {
+            error(start, "attribute prefixes require an integration profile");
+          }
           if (attr.value.find(':') != std::string::npos && !attr.value.starts_with("on:")
             && attr.value != "bind:text" && attr.value != "bind:enabled"
             && attr.value != "bind:visible" && attr.value != "bind:value" && attr.value != "bind:open"
@@ -131,6 +135,9 @@ namespace ladybyte::lbx {
               attr.children.push_back(node(Kind::string, value, std::move(s)));
             }
           }
+          if (attr.value == "props" && attr.children.front().kind != Kind::expression) {
+            error(start, "props requires an expression in braces");
+          }
           attr.range.end = pos;
           return attr;
         }
@@ -145,6 +152,7 @@ namespace ladybyte::lbx {
           auto element =
             node(fragment ? Kind::fragment : Kind::element, start, fragment ? "" : name(true));
           std::set<std::string> seen;
+          bool namedProperty = false;
           bool closed = false;
           if (!fragment) {
             while (true) {
@@ -165,6 +173,17 @@ namespace ladybyte::lbx {
               auto attr = attribute();
               if (!seen.insert(attr.value).second) {
                 error(attr.range.begin, "duplicate attribute " + attr.value);
+              }
+              if (seen.contains("class") && seen.contains("classes")) {
+                error(attr.range.begin, "class and classes designate the same property");
+              }
+              bool method = profile == Profile::ladybyte
+                && (attr.value == "key" || attr.value.starts_with("on:"));
+              if (!method && attr.value != "props") {
+                namedProperty = true;
+              }
+              if (namedProperty && seen.contains("props")) {
+                error(attr.range.begin, "cannot combine props with named properties");
               }
               element.children.push_back(std::move(attr));
             }
@@ -209,7 +228,8 @@ namespace ladybyte::lbx {
               error(start, "conflicting binding " + key);
             }
           }
-          if ((element.value == "Label" || element.value == "Button" || element.value == "CheckBox"
+          if (profile == Profile::ladybyte
+            && (element.value == "Label" || element.value == "Button" || element.value == "CheckBox"
                 || element.value == "RadioButton" || element.value == "Switch")
             && (seen.contains("text") || seen.contains("bind:text"))) {
             for (auto& child : element.children) {
@@ -246,6 +266,9 @@ namespace ladybyte::lbx {
             }
             auto token = pos;
             if (at("@style")) {
+              if (profile == Profile::core) {
+                error(token, "@style requires the Ladybyte profile");
+              }
               flush();
               advance(6);
               if (expression || !branches.empty() || !blanks()) {
@@ -418,29 +441,32 @@ namespace ladybyte::lbx {
         }
 
       public:
-        Parser(std::string_view source, bool defer)
+        Parser(std::string_view source, bool defer, Profile selected)
           : Scanner(source),
-            defer(defer) {
+            profile(selected), defer(defer) {
         }
 
         Node run(std::vector<Diagnostic>* diagnostics = nullptr) {
+          validateUtf8();
           errors = diagnostics;
-          return cpp(false);
+          auto unit = cpp(false);
+          unit.profile = profile;
+          return unit;
         }
     };
   }  // namespace
 
-  std::vector<Diagnostic> checkSyntax(std::string_view source) {
+  std::vector<Diagnostic> checkSyntax(std::string_view source, Profile profile) {
     std::vector<Diagnostic> errors;
     try {
-      Parser(source, false).run(&errors);
+      Parser(source, false, profile).run(&errors);
     } catch (const Diagnostic& d) {
       errors.push_back(d);
     }
     return errors;
   }
 
-  Node parse(std::string_view source, bool defer) {
-    return Parser(source, defer).run();
+  Node parse(std::string_view source, bool defer, Profile profile) {
+    return Parser(source, defer, profile).run();
   }
 }  // namespace ladybyte::lbx
