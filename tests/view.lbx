@@ -1,0 +1,26 @@
+#include "view.lbxh"
+#include "nested/item.lbxh"
+#include <format>
+#define TITLE "Counter"
+
+namespace sample {
+  ladybyte::ui::declarative::Description View::render() {
+    using namespace ladybyte::ui::declarative;
+    ++renders;
+#if LBX_TEST
+    return <Panel class="first second" id="root" css="gap: 4px">
+      <>
+        <Label ref={label} bind:text={[count = count] {
+          return std::format("{}: {}", TITLE, count.get());
+        }} />
+        {IfElse(reverse.get(), [] { return <Badge />; }, [] { return <Label>Forward</Label>; })}
+      </>
+      {ForEach(reverse.get() ? std::array{1, 0} : std::array{0, 1}, [this](int i) {
+        return <sample::Item key={i} id={i} button={buttons[i]} count={count} />;
+      })}
+    </Panel>;
+#else
+    return <Invalid></Branch>;
+#endif
+  }
+}

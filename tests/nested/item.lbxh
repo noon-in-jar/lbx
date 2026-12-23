@@ -1,0 +1,20 @@
+#ifndef LBX_TEST_ITEM
+#define LBX_TEST_ITEM
+#include <ladybyte/ui/declarative.h>
+namespace sample {
+  struct ItemProps {
+    int id;
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> button;
+    ladybyte::ui::declarative::State<int> count;
+    bool enabled = true;
+  };
+
+  inline auto Item(ItemProps props) {
+    using namespace ladybyte::ui::declarative;
+    return <Button enabled={props.enabled} ref={props.button}
+      onClick={[count = props.count] { count.set(count.get() + 1); }}>
+      {std::to_string(props.id)}
+    </Button>;
+  }
+}
+#endif

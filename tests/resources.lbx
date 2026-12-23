@@ -1,0 +1,72 @@
+#include <catch2/catch_test_macros.hpp>
+#include <ladybyte/resources.h>
+#include <ladybyte/ui/declarative.h>
+
+TEST_CASE("LBX image properties consume virtual resource handles") {
+  using namespace ladybyte;
+  using namespace ui::declarative;
+  resources::ResourceManager manager;
+  manager.vfs.mount("builtin://", std::make_shared<resources::MemoryMount>());
+  std::array color{std::byte{0xff}};
+  manager.vfs.write("builtin://red", color);
+  manager.registerLoader<graphics::ImageData>([](const resources::ResourceLoadContext& ctx) {
+    auto red = unsigned(ctx.stream->read().at(0));
+    return std::make_shared<graphics::ImageData>(core::Size<int>{1, 1},
+      std::vector<uint32_t>{0xff000000u | (red << 16)});
+  });
+  ElementRef<ui::Image> image;
+  ui::Context context;
+  auto logo = <Image ref={image} source={manager.load<graphics::ImageData>("builtin://red")} />;
+  setContent(context, std::move(logo));
+  REQUIRE(image.get());
+  CHECK(image.get()->intrinsicSize().width == 1);
+}
+
+#include <ladybyte/assets.h>
+@style "app://global.css";
+@style scoped "app://file.css";
+
+static auto card(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> ref) {
+  @style scoped "app://local.css";
+  using namespace ladybyte::ui::declarative;
+  return <Label ref={ref}>Card</Label>;
+}
+
+TEST_CASE("LBX styles survive keyed reconciliation and isolate local scopes") {
+  using namespace ladybyte;
+  using namespace ui::declarative;
+  resources::ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<resources::MemoryMount>());
+  auto write=[&](std::string key,std::string_view value){
+    manager.vfs.write("app://"+key,std::as_bytes(std::span(value)));
+  };
+  write("global.css","label { font-size: 15px; }");
+  write("file.css","label { padding: 8px; }");
+  write("local.css","label { font-size: 27px; }");
+  ui::Context context;
+  assets::bindStyles(context,manager);
+  ElementRef<ui::Label> a,b,c;
+  auto render=[&]{
+    return <Panel>{card(a).key("a")}{card(b).key("b")}<Label ref={c}/></Panel>;
+  };
+  setContent(context,render());
+  REQUIRE(a.get());
+  REQUIRE(b.get());
+  REQUIRE(c.get());
+  CHECK(a.get()!=b.get());
+  CHECK(a.get()->style().font.size==27);
+  CHECK(b.get()->style().padding.left==8);
+  CHECK(c.get()->style().font.size==15);
+  auto* old=a.get();
+  setContent(context,render());
+  CHECK(a.get()==old);
+  CHECK(context.styleSheets().size()==1);
+  write("local.css","label { font-size: 29px; }");
+  std::array contexts{&context};
+  REQUIRE(assets::pollStyles(manager,contexts));
+  CHECK(a.get()==old);
+  CHECK(old->style().font.size==29);
+  unmount(context);
+  CHECK(context.styleSheets().size()==1);
+}

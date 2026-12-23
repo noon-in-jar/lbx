@@ -1,0 +1,237 @@
+#pragma once
+#include <nested/item.lbxh>
+#include <array>
+namespace sample {
+  struct View {
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> label;
+    std::array<ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button>, 2> buttons;
+    ladybyte::ui::declarative::State<int> count{0};
+    ladybyte::ui::declarative::State<bool> reverse{false};
+    int renders{};
+    ladybyte::ui::declarative::Description render();
+  };
+  inline auto Badge() {
+    using namespace ladybyte::ui::declarative;
+    return <Label>Badge</Label>;
+  }
+}
+
+namespace sample {
+  struct Changed final : ladybyte::core::Event {};
+
+  struct GroupProps {
+    std::string classes;
+    bool visible = false;
+  };
+
+  inline auto Group(GroupProps props, auto... children) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel class={props.classes} visible={props.visible}>
+      {Fragment(std::move(children)...)}
+    </Panel>;
+  }
+
+  inline auto Meter(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> ref,
+                    ladybyte::ui::declarative::State<int> value) {
+    using namespace ladybyte::ui::declarative;
+    return <sample::Group class="a b" visible>
+      <Label class="first second" ref={ref} bind:text={value}
+        on:sample::Changed={[value](const Changed&) { value.set(42); }} />
+      <Button text="Reset" enabled />
+    </sample::Group>;
+  }
+}
+
+namespace sample {
+  inline auto Controls(ladybyte::ui::declarative::State<double> volume,
+                       ladybyte::ui::declarative::ElementRef<ladybyte::ui::Slider> slider,
+                       ladybyte::ui::declarative::ElementRef<ladybyte::ui::ProgressBar> progress) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <CheckBox checked>Audio</CheckBox>
+      <RadioButton group="channel" checked>Left</RadioButton>
+      <RadioButton group="channel">Right</RadioButton>
+      <Switch text="Monitor" />
+      <Slider ref={slider} value={25} onChange={[volume](const auto& e) { volume.set(e.value); }} />
+      <SpinBox range={ladybyte::ui::Range{0, 100, 5}} bind:value={volume} />
+      <ComboBox selectedIndex={1} items={std::vector<std::string>{"Mic", "Line"}} />
+      <ProgressBar ref={progress} bind:value={volume} />
+      <Separator />
+      <MenuBar><Menu title="File"><Separator /></Menu></MenuBar>
+    </Panel>;
+  }
+}
+
+namespace sample {
+inline auto FocusView(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> ref,int& gains){
+ using namespace ladybyte::ui::declarative;
+ return <FocusScope trap restoreFocus>
+ <Panel>
+ <Button ref={ref} focusable tabIndex={0} autoFocus on:FocusGained={[&gains](const FocusGained&){++gains;}} on:FocusLost={[](const FocusLost&) {}}>Confirm</Button>
+ <Button>Cancel</Button>
+ </Panel>
+ </FocusScope>;
+}
+}
+
+namespace sample {
+  inline auto Drawing(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Canvas> ref,
+                      int& moves) {
+    using namespace ladybyte::ui::declarative;
+    return <Canvas ref={ref} css="padding: 4px"
+      onMeasure={[](ladybyte::ui::Size) { return ladybyte::ui::Size{24, 16}; }}
+      onPaint={[](ladybyte::graphics::Canvas& canvas, ladybyte::ui::Size size) {
+        canvas.drawCircle({size.width / 2, size.height / 2}, 5, {{255, 0, 0}});
+      }}
+      on:PointerMove={[&moves](const PointerMove&) { ++moves; }}/>;
+  }
+}
+
+namespace sample {
+  inline auto Thumbnail(ladybyte::graphics::ImageResource image) {
+    using namespace ladybyte::ui::declarative;
+    return <Image source={image} fit={ImageFit::Cover} opacity={0.5f}
+                  alignment={ladybyte::ui::Vec2{1, 0}} />;
+  }
+}
+
+namespace sample {
+  inline auto EditorFields(ladybyte::ui::declarative::State<std::string> value,
+                           ladybyte::ui::declarative::ElementRef<ladybyte::ui::TextInput> field,
+                           ladybyte::ui::declarative::ElementRef<ladybyte::ui::TextArea> area) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <TextInput ref={field} bind:value={value} placeholder="Username" maxLength={12} />
+      <TextArea ref={area} bind:value={value} wrap acceptTab />
+    </Panel>;
+  }
+}
+
+namespace sample {
+  inline auto Options(ladybyte::ui::declarative::State<bool> open,
+                      ladybyte::ui::declarative::ElementRef<ladybyte::ui::Popup> popup,
+                      int& opened, int& closed) {
+    using namespace ladybyte::ui::declarative;
+    ElementRef<ladybyte::ui::Button> anchor;
+    return <Panel>
+      <Button ref={anchor}>Options</Button>
+      <Popup ref={popup} anchor={anchor} placement={Placement::Bottom}
+        alignment={PlacementAlignment::End} offset={ladybyte::ui::Vec2{0, 8}}
+        destination="popups" priority={3} matchWidth viewportPadding={4.f} fitAvailable
+        bind:open={open} dismissOnOutsideClick dismissOnEscape
+        onOpen={[&opened](const ladybyte::ui::Opened&) { ++opened; }}
+        onClose={[&closed](const ladybyte::ui::Closed&) { ++closed; }}>
+        <Label>Choose</Label>
+      </Popup>
+    </Panel>;
+  }
+}
+
+namespace sample {
+  inline auto MessageBox(ladybyte::ui::declarative::State<bool> open, std::string message) {
+    using namespace ladybyte::ui::declarative;
+    ElementRef<ladybyte::ui::Dialog> dialog;
+    return <Dialog ref={dialog} bind:open={open} modal>
+      <Label text={message} />
+      <Button onClick={[dialog] { dialog.get()->finish(1); }}>OK</Button>
+    </Dialog>;
+  }
+}
+
+namespace sample {
+  inline auto SaveHint() {
+    using namespace ladybyte::ui::declarative;
+    using namespace std::chrono_literals;
+    return <Tooltip delay={500ms}>
+      <Button>Save</Button>
+      <TooltipContent>
+        <Label>Save document</Label>
+        <Label>Ctrl + S</Label>
+      </TooltipContent>
+    </Tooltip>;
+  }
+}
+
+namespace sample {
+  using namespace ladybyte::ui::declarative;
+
+  struct PopoverProps {
+    std::string title;
+    State<bool> open;
+  };
+
+  inline auto Popover(PopoverProps props, auto... children) {
+    ElementRef<ladybyte::ui::Button> trigger;
+    auto open = props.open;
+    return <Panel>
+      <Button ref={trigger} text={props.title}
+        onClick={[open] { open.set(true); }} />
+      <Popup anchor={trigger} bind:open={open} destination="popups"
+        focusOnOpen matchWidth viewportPadding={4.f}
+        offset={ladybyte::ui::Vec2{0, 4}}>
+        {Fragment(std::move(children)...)}
+      </Popup>
+    </Panel>;
+  }
+
+  struct ColorPickerProps {
+    State<std::string> color;
+    State<bool> open;
+  };
+
+  inline auto ColorPicker(ColorPickerProps props) {
+    auto pick = [props](std::string value) {
+      props.color.set(std::move(value));
+      props.open.set(false);
+    };
+    return <sample::Popover title="Color" open={props.open}>
+      <Button css="background: #ee8866"
+        onClick={[pick] { pick("#ee8866"); }}>Coral</Button>
+      <Button css="background: #77bbdd"
+        onClick={[pick] { pick("#77bbdd"); }}>Sky</Button>
+    </sample::Popover>;
+  }
+
+  inline auto Palette(State<std::string> color, State<bool> open) {
+    return <Panel>
+      <sample::ColorPicker color={color} open={open} />
+      <Label bind:text={color} />
+    </Panel>;
+  }
+}
+
+namespace choices {
+  inline auto Choices(auto select, auto color, auto date, auto model) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <Select ref={select} selectedIndex={1} items={std::vector<std::string>{"A", "B"}} />
+      <ColorPicker ref={color} bind:value={model} onChange={[model](const auto& e) { model.set(e.value); }} />
+      <DatePicker ref={date} value={std::chrono::year{2024}/2/29} autoFocus />
+    </Panel>;
+  }
+}
+
+#include <ladybyte/ui/navigation.h>
+namespace sample {
+  inline auto screens() {
+    using namespace ladybyte::ui::declarative;
+    return Routes(
+      <Route path="/" component={[](auto&){return <Label>Home</Label>;}}/>,
+      <Route path="/asset/:id" component={[](auto& entry){
+        return <Button id="asset">{entry.route.path.at("id")}</Button>;
+      }}/>
+    );
+  }
+  inline auto navigationView(std::shared_ptr<ladybyte::ui::NavigationController> owner,
+      ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> link, int& completed) {
+    using namespace ladybyte::ui::declarative;
+    return <NavigationScope controller={owner} id="main"
+        on:ladybyte::ui::NavigationEvent={[&completed](auto& event){
+          if(event.phase == ladybyte::ui::NavigationPhase::Completed) ++completed;
+        }}>
+      {NavigationLink({owner,"/asset/42"},"Inspect").ref(link)}
+      <NavigationLink controller={owner} to="/">Home</NavigationLink>
+      <NavigationOutlet controller={owner} empty="Choose an asset"/>
+    </NavigationScope>;
+  }
+}

@@ -1,0 +1,136 @@
+// Written using AI. See README.md for scope and review notes.
+#include <ladybyte/lbx/compiler.h>
+
+#include <fstream>
+#include <iostream>
+namespace fs = std::filesystem;
+using namespace ladybyte::lbx;
+
+namespace {
+  void save(const fs::path& path, const std::string& content) {
+    if (path.has_parent_path()) {
+      fs::create_directories(path.parent_path());
+    }
+    std::ofstream out(path, std::ios::binary);
+    out << content;
+    out.close();
+    if (!out) {
+      throw std::runtime_error("cannot write " + path.string());
+    }
+  }
+
+  std::string escape(const fs::path& path) {
+    std::string out;
+    for (char c : path.generic_string()) {
+      if (c == '#' || c == ' ') {
+        out += '\\';
+      }
+      if (c == '$') {
+        out += '$';
+      }
+      out += c;
+    }
+    return out;
+  }
+}  // namespace
+
+int main(int argc, char** argv) {
+  fs::path input, output, depfile;
+  std::vector<fs::path> dirs;
+  bool check = false, tokens = false, ast = false, defer = false;
+  std::string source;
+  try {
+    for (int i = 1; i < argc; ++i) {
+      std::string arg = argv[i];
+      auto value = [&] {
+        if (++i == argc) {
+          throw std::runtime_error("missing argument for " + arg);
+        }
+        return argv[i];
+      };
+      if (arg == "--help" || arg == "-h") {
+        std::cout << "lbxc INPUT [-o OUTPUT] [-I DIR] [--depfile FILE] [--check] [--dump-tokens] "
+                     "[--dump-ast] [--defer-conditional]\n";
+        return 0;
+      }
+      if (arg == "--version") {
+        std::cout << "lbxc 0.1.0\n";
+        return 0;
+      }
+      if (arg == "-o") {
+        output = value();
+      } else if (arg == "-I") {
+        dirs.emplace_back(value());
+      } else if (arg.starts_with("-I")) {
+        dirs.emplace_back(arg.substr(2));
+      } else if (arg == "--depfile" || arg == "-MF") {
+        depfile = value();
+      } else if (arg == "--check") {
+        check = true;
+      } else if (arg == "--dump-tokens") {
+        tokens = true;
+      } else if (arg == "--dump-ast") {
+        ast = true;
+      } else if (arg == "--defer-conditional") {
+        defer = true;
+      } else if (arg.starts_with("-") || !input.empty()) {
+        throw std::runtime_error("unexpected argument " + arg);
+      } else {
+        input = arg;
+      }
+    }
+    if (input.empty()) {
+      throw std::runtime_error("expected input file (try --help)");
+    }
+    for (auto& dest : {output, depfile}) {
+      if (fs::exists(dest) && fs::equivalent(input, dest)) {
+        throw std::runtime_error("refusing to overwrite input");
+      }
+    }
+    std::ifstream stream(input, std::ios::binary);
+    if (!stream) {
+      throw std::runtime_error("cannot open " + input.string());
+    }
+    source.assign(std::istreambuf_iterator<char>{stream}, {});
+    if (check && !defer) {
+      auto errors = checkSyntax(source);
+      for (auto& d : errors) {
+        std::cerr << d.format(input.string(), source) << '\n';
+      }
+      if (!errors.empty()) {
+        return 1;
+      }
+    }
+    auto tree = parse(source, defer);
+    if (tokens) {
+      std::cout << dumpTokens(source, tree);
+    }
+    if (ast) {
+      std::cout << dump(tree);
+    }
+    if (!depfile.empty() || !defer || !dirs.empty()) {
+      auto files = dependencies(input, dirs);
+      if (!depfile.empty()) {
+        if (output.empty() || check || depfile == output) {
+          throw std::runtime_error("depfile requires a distinct -o output");
+        }
+        std::string rule = escape(output) + ":";
+        for (auto& path : files) {
+          rule += " " + escape(path);
+        }
+        save(depfile, rule + "\n");
+      }
+    }
+    if (!check && !output.empty()) {
+      save(output, generate(tree, input.generic_string()));
+    } else if (!check && !tokens && !ast) {
+      std::cout << generate(tree, input.generic_string());
+    }
+  } catch (const Diagnostic& d) {
+    std::cerr << d.format(input.string(), source) << '\n';
+    return 1;
+  } catch (const std::exception& e) {
+    std::cerr << "lbxc: error: " << e.what() << '\n';
+    return 1;
+  }
+}
