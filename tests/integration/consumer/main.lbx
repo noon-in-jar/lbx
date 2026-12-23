@@ -1,0 +1,7 @@
+#include <lbx/compiler.h>
+struct ButtonProps { int key; };
+int Button(ButtonProps props) { return props.key; }
+int main() {
+  auto result = <Button key={3}/>;
+  return result != 3 || lbx::generate(lbx::parse("return <X/>;")) != "return X();";
+}

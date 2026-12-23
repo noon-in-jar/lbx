@@ -1,0 +1,9 @@
+#include <ladybyte/lbx/compiler.h>
+struct Button {
+  int value = 0;
+  Button& key(int n) { value = n; return *this; }
+};
+int main() {
+  auto result = <Button key={3}/>;
+  return result.value != 3 || !ladybyte::lbx::checkSyntax("return <X/>;").empty();
+}

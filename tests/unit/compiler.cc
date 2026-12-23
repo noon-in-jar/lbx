@@ -1,7 +1,6 @@
-#include <ladybyte/lbx/compiler.h>
-
 #include <catch2/catch_test_macros.hpp>
-using namespace ladybyte::lbx;
+#include <lbx/compiler.h>
+using namespace lbx;
 
 TEST_CASE("Native expressions and directives survive scanning byte for byte") {
   auto source = R"src(#include <vector>
@@ -73,7 +72,8 @@ TEST_CASE("Malformed input has source diagnostics") {
 
 TEST_CASE("Attribute conflicts, boundaries and multiple errors are diagnosed") {
   CHECK(checkSyntax("return <1/>;\nreturn <B></C>;").size() == 2);
-  CHECK_THROWS_AS(parse("return <Button text='a'>b</Button>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Button text='a'>b</Button>;", false, Profile::ladybyte),
+    Diagnostic);
   CHECK_THROWS_AS(parse("return <Label bind:unknown={x}/>;", false, Profile::ladybyte), Diagnostic);
   CHECK(
     generate(parse("return <Component<ns::Counter> />;")) == "return Component<ns::Counter>();");
@@ -110,15 +110,21 @@ TEST_CASE("Core preserves ordinary properties and child arguments even on widget
   CHECK(generate(parse("return <Panel props={make()}>a<!-- split -->b</Panel>;"))
     == "return Panel((make()), \"a\", \"b\");");
   CHECK(generate(parse("return <A class='card'/>;")) == "return A(AProps{.classes = \"card\"});");
-  CHECK(generate(parse("return <Image onClick={f} />;")) == "return Image(ImageProps{.onClick = (f)});");
+  CHECK(generate(parse("return <Image onClick={f} />;"))
+    == "return Image(ImageProps{.onClick = (f)});");
 }
 
 TEST_CASE("Core rejects extensions and conflicting property forms") {
-  for (auto input : {"return <A class classes/>;", "return <A classes class/>;",
-         "return <A props/>;", "return <A props='p'/>;",
-         "return <A props={p} x/>;", "return <A x props={p}/>;",
-         "return <A props={p} key={1}/>;", "return <A on:Click={f}/>;",
-         "return <A bind:value={v}/>;", "@style \"app://main.css\";"}) {
+  for (auto input : {"return <A class classes/>;",
+         "return <A classes class/>;",
+         "return <A props/>;",
+         "return <A props='p'/>;",
+         "return <A props={p} x/>;",
+         "return <A x props={p}/>;",
+         "return <A props={p} key={1}/>;",
+         "return <A on:Click={f}/>;",
+         "return <A bind:value={v}/>;",
+         "@style \"app://main.css\";"}) {
     INFO(input);
     CHECK_THROWS_AS(parse(input), Diagnostic);
     CHECK_FALSE(checkSyntax(input).empty());
@@ -138,12 +144,37 @@ TEST_CASE("The documented markup nesting limit is inclusive") {
 
 TEST_CASE("UTF-8 validation covers protected regions and reports byte positions") {
   CHECK(generate(parse("return <A>é 🌱</A>;")) == "return A(\"é 🌱\");");
-  for (auto bytes : {"\x80", "\xc0\xaf", "\xe0\x80\x80", "\xed\xa0\x80",
-         "\xf4\x90\x80\x80", "\xf0\x9f"}) {
+  for (auto bytes :
+    {"\x80", "\xc0\xaf", "\xe0\x80\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xf0\x9f"}) {
     auto errors = checkSyntax(std::string("int x;\r\n// é") + bytes);
     REQUIRE(errors.size() == 1);
     CHECK(errors.front().range.begin.line == 2);
     CHECK(errors.front().range.begin.column == 6);
     CHECK(errors.front().message.contains("UTF-8"));
   }
+}
+
+TEST_CASE("Source positions use bytes and convert to UTF-16 at scalar boundaries") {
+  SourceFile file("test.lbx", "é🌱\r\nβ\n");
+  CHECK(file.location(6).column == 7);
+  CHECK(file.utf16(6).character == 3);
+  CHECK(file.utf16(7).character == 3);
+  CHECK(file.offset({0, 3}) == 6);
+  CHECK(file.offset({1, 1}) == 10);
+  CHECK(file.utf16(11).line == 2);
+  CHECK_THROWS_AS(file.utf16(1), std::out_of_range);
+  CHECK_THROWS_AS(file.offset({0, 2}), std::out_of_range);
+  CHECK_THROWS_AS(file.offset({1, 2}), std::out_of_range);
+}
+
+TEST_CASE("Mismatches include a related range and a local fix") {
+  auto errors = checkSyntax("return <A></B>;");
+  REQUIRE(errors.size() == 1);
+  auto& d = errors.front();
+  CHECK(d.code == "LBX1002");
+  REQUIRE(d.notes.size() == 1);
+  CHECK(d.notes.front().range.begin.offset == 7);
+  REQUIRE(d.fix);
+  CHECK(d.fix->replacement == "</A>");
+  CHECK(d.json("a\".lbx").contains("\"range\":[10,14]"));
 }

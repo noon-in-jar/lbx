@@ -1,29 +1,46 @@
 cmake_minimum_required(VERSION 4.0)
-project(LadybyteLbx VERSION 0.1.0 LANGUAGES CXX)
+file(STRINGS include/lbx/version.h version_line REGEX "compilerVersion =")
+string(REGEX MATCH "[0-9]+[.][0-9]+[.][0-9]+" lbx_version "${version_line}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS include/lbx/version.h)
+project(LBX VERSION ${lbx_version} LANGUAGES CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
-    if(BUILD_TESTING)
+endif()
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+add_library(lbx-compiler STATIC src/frontend/scanner.cc src/frontend/token.cc src/frontend/parser.cc src/codegen/cpp.cc src/dependencies.cc
+    src/codegen/writer.cc src/profiles/core.cc src/profiles/ladybyte.cc
+    src/source/source.cc src/source/source_map.cc src/diagnostics/diagnostic.cc)
+add_library(lbx::compiler ALIAS lbx-compiler)
+add_library(ladybyte-lbx ALIAS lbx-compiler)
+add_library(ladybyte::lbx ALIAS lbx-compiler)
+set_target_properties(lbx-compiler PROPERTIES EXPORT_NAME compiler OUTPUT_NAME lbx)
+target_include_directories(lbx-compiler PRIVATE src)
+target_compile_features(lbx-compiler PUBLIC cxx_std_23)
+file(GLOB public_headers CONFIGURE_DEPENDS include/lbx/*.h)
+target_sources(lbx-compiler PUBLIC FILE_SET HEADERS BASE_DIRS include
+    FILES ${public_headers} include/ladybyte/lbx/compiler.h)
+add_executable(lbxc tools/lbxc/main.cc)
+add_executable(lbx::lbxc ALIAS lbxc)
+add_executable(ladybyte::lbxc ALIAS lbxc)
+target_link_libraries(lbxc PRIVATE lbx::compiler)
+include(cmake/LadybyteLbx.cmake)
+
+set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/LBX")
+configure_package_config_file(cmake/LBXConfig.cmake.in LBXConfig.cmake INSTALL_DESTINATION "${package_dir}")
+write_basic_package_version_file(LBXConfigVersion.cmake COMPATIBILITY SameMinorVersion)
+install(TARGETS lbx-compiler lbxc EXPORT LBXTargets FILE_SET HEADERS)
+install(EXPORT LBXTargets NAMESPACE lbx:: DESTINATION "${package_dir}")
+install(FILES cmake/LBXFunctions.cmake "${CMAKE_CURRENT_BINARY_DIR}/LBXConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/LBXConfigVersion.cmake" DESTINATION "${package_dir}")
+install(FILES cmake/LadybyteLbx.cmake cmake/LadybyteLbxConfig.cmake cmake/LBXFunctions.cmake
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LadybyteLbx")
+
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND (PROJECT_IS_TOP_LEVEL OR TARGET ladybyte::ui OR LBX_BUILD_TESTS))
+    if(NOT TARGET Catch2::Catch2WithMain)
         include(cmake/Catch2Dependency.cmake)
     endif()
-endif()
-
-include(GNUInstallDirs)
-add_library(ladybyte-lbx STATIC src/scanner.cc src/parser.cc src/generator.cc src/dependencies.cc)
-add_library(ladybyte::lbx ALIAS ladybyte-lbx)
-set_target_properties(ladybyte-lbx PROPERTIES EXPORT_NAME lbx OUTPUT_NAME lb_lbx)
-target_compile_features(ladybyte-lbx PUBLIC cxx_std_23)
-target_sources(ladybyte-lbx PUBLIC FILE_SET HEADERS BASE_DIRS include
-    FILES include/ladybyte/lbx/compiler.h)
-
-add_executable(lbxc tools/lbxc.cc)
-target_link_libraries(lbxc PRIVATE ladybyte::lbx)
-include(cmake/LadybyteLbx.cmake)
-install(TARGETS ladybyte-lbx lbxc EXPORT LadybyteLbxTargets FILE_SET HEADERS)
-set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/LadybyteLbx")
-install(EXPORT LadybyteLbxTargets NAMESPACE ladybyte:: DESTINATION "${package_dir}")
-install(FILES cmake/LadybyteLbx.cmake cmake/LadybyteLbxConfig.cmake DESTINATION "${package_dir}")
-
-if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

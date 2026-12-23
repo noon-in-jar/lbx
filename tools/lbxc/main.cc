@@ -1,10 +1,9 @@
 // Written using AI. See README.md for scope and review notes.
-#include <ladybyte/lbx/compiler.h>
-
 #include <fstream>
 #include <iostream>
+#include <lbx/compiler.h>
 namespace fs = std::filesystem;
-using namespace ladybyte::lbx;
+using namespace lbx;
 
 namespace {
   void save(const fs::path& path, const std::string& content) {
@@ -35,7 +34,8 @@ namespace {
 }  // namespace
 
 int main(int argc, char** argv) {
-  fs::path input, output, depfile;
+  fs::path input, output, depfile, mapFile;
+  bool json = false;
   std::vector<fs::path> dirs;
   Profile profile = Profile::core;
   bool check = false, tokens = false, ast = false, defer = false;
@@ -50,15 +50,29 @@ int main(int argc, char** argv) {
         return argv[i];
       };
       if (arg == "--help" || arg == "-h") {
-        std::cout << "lbxc INPUT [-o OUTPUT] [-I DIR] [--depfile FILE] [--check] [--dump-tokens] "
-                     "[--profile core|ladybyte] [--dump-ast] [--defer-conditional]\n";
+        std::cout
+          << "lbxc INPUT [-o OUTPUT] [-I DIR] [--depfile FILE] [--check] [--dump-tokens] "
+             "[--profile core|ladybyte] [--dump-ast] [--defer-conditional] "
+             "[--source-map FILE] [--diagnostics-format text|json] [--language-version VERSION]\n";
         return 0;
       }
       if (arg == "--version") {
-        std::cout << "lbxc 0.1.0\n";
+        std::cout << "lbxc " << compilerVersion << " (LBX " << languageVersion << ")\n";
         return 0;
       }
-      if (arg == "--profile") {
+      if (arg == "--source-map") {
+        mapFile = value();
+      } else if (arg == "--language-version") {
+        if (languageVersion != value()) {
+          throw std::runtime_error("unsupported LBX language version");
+        }
+      } else if (arg == "--diagnostics-format") {
+        std::string format = value();
+        if (format != "json" && format != "text") {
+          throw std::runtime_error("unsupported diagnostic format");
+        }
+        json = format == "json";
+      } else if (arg == "--profile") {
         std::string name = value();
         if (name == "core") {
           profile = Profile::core;
@@ -83,7 +97,7 @@ int main(int argc, char** argv) {
         ast = true;
       } else if (arg == "--defer-conditional") {
         defer = true;
-      } else if (arg.starts_with("-") || !input.empty()) {
+      } else if (arg.starts_with('-') || !input.empty()) {
         throw std::runtime_error("unexpected argument " + arg);
       } else {
         input = arg;
@@ -92,7 +106,21 @@ int main(int argc, char** argv) {
     if (input.empty()) {
       throw std::runtime_error("expected input file (try --help)");
     }
-    for (auto& dest : {output, depfile}) {
+    if (!mapFile.empty() && (output.empty() || check)) {
+      throw std::runtime_error("--source-map requires -o and translation");
+    }
+    std::vector<fs::path> destinations;
+    for (auto& dest : {output, depfile, mapFile}) {
+      if (dest.empty()) {
+        continue;
+      }
+      for (const auto& other : destinations) {
+        if (fs::weakly_canonical(fs::absolute(dest)) == fs::weakly_canonical(fs::absolute(other))
+          || (fs::exists(dest) && fs::exists(other) && fs::equivalent(dest, other))) {
+          throw std::runtime_error("output paths must be distinct");
+        }
+      }
+      destinations.push_back(dest);
       if (fs::exists(dest) && fs::equivalent(input, dest)) {
         throw std::runtime_error("refusing to overwrite input");
       }
@@ -105,7 +133,7 @@ int main(int argc, char** argv) {
     if (check && !defer) {
       auto errors = checkSyntax(source, profile);
       for (auto& d : errors) {
-        std::cerr << d.format(input.string(), source) << '\n';
+        std::cerr << (json ? d.json(input.string()) : d.format(input.string(), source)) << '\n';
       }
       if (!errors.empty()) {
         return 1;
@@ -132,12 +160,21 @@ int main(int argc, char** argv) {
       }
     }
     if (!check && !output.empty()) {
-      save(output, generate(tree, input.generic_string()));
+      if (mapFile.empty()) {
+        save(output, generate(tree, input.generic_string()));
+      } else {
+        auto result = generateMapped(tree, {input.generic_string()});
+        save(output, result.code);
+        save(mapFile, result.map.json(input.generic_string()) + "\n");
+      }
     } else if (!check && !tokens && !ast) {
       std::cout << generate(tree, input.generic_string());
     }
   } catch (const Diagnostic& d) {
-    std::cerr << d.format(input.string(), source) << '\n';
+    std::cerr << (json ? d.json(input.string()) : d.format(input.string(), source)) << '\n';
+    return 1;
+  } catch (const DependencyError& e) {
+    std::cerr << (json ? e.diagnostic.json(e.file.string()) : e.what()) << '\n';
     return 1;
   } catch (const std::exception& e) {
     std::cerr << "lbxc: error: " << e.what() << '\n';

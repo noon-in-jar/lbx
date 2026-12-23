@@ -1,7 +1,8 @@
 #pragma once
-#include <ladybyte/lbx/compiler.h>
+#include <lbx/ast.h>
+#include <lbx/diagnostic.h>
 
-namespace ladybyte::lbx {
+namespace lbx {
   bool initial(char c);
   bool identifier(char c);
   bool space(char c);
@@ -35,10 +36,12 @@ namespace ladybyte::lbx {
       bool take(std::string_view s);
       bool blanks();
       void until(std::string_view end, Location start, std::string what);
+      Node styleDeclaration(bool restricted, int depth);
       void validateUtf8();
       void logicalLine();
       // Consume an opaque C++ token, leaving structural punctuation to the parser.
       bool opaque();
-      [[noreturn]] void error(Location start, std::string message) const;
+      [[noreturn]] void
+      error(Location start, std::string message, std::string code = "LBX1000") const;
   };
-}  // namespace ladybyte::lbx
+}  // namespace lbx

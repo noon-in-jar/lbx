@@ -1,0 +1,12 @@
+#include <iostream>
+#include <string>
+
+struct CardProps { std::string title; };
+std::string Text(std::string text) { return text; }
+std::string Card(CardProps props, std::string child) { return props.title + ": " + child; }
+
+int main() {
+  auto message = <Card title="Welcome"><Text>Hello, world!</Text></Card>;
+  std::cout << message << '\n';
+  return message != "Welcome: Hello, world!";
+}

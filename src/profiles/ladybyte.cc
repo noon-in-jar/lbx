@@ -1,0 +1,239 @@
+#include "codegen/generator.h"
+#include "frontend/scanner.h"
+#include "rules.h"
+
+namespace lbx {
+  Node Scanner::styleDeclaration(bool restricted, int depth) {
+    auto token = pos;
+    advance(6);
+    if (restricted || !blanks()) {
+      error(token, "expected unconditional @style declaration before markup");
+    }
+    bool local = take("scoped");
+    if (local && !blanks()) {
+      error(token, "expected whitespace after scoped");
+    }
+    if (depth && !local) {
+      error(token, "local @style requires scoped");
+    }
+    if (!take("\"")) {
+      error(token, "expected quoted stylesheet URI");
+    }
+    auto begin = pos;
+    while (!done() && peek() != '"' && peek() != '\n' && peek() != '\r') {
+      advance();
+    }
+    auto uri = slice(begin);
+    auto sep = uri.find("://");
+    if (!take("\"") || sep == 0 || sep == uri.npos || sep + 3 == uri.size() || !initial(uri[0])
+      || uri[0] == '_'
+      || uri.substr(0, sep).find_first_not_of(
+           "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+        != uri.npos
+      || uri.contains('\\')) {
+      error(token, "expected absolute stylesheet resource URI");
+    }
+    blanks();
+    if (!take(";")) {
+      error(token, "expected ';' after stylesheet URI");
+    }
+
+    return {local ? Kind::scopedStyle : Kind::style, {token, pos}, uri};
+  }
+
+  namespace detail {
+    bool methodAttribute(Profile profile, std::string_view name) {
+      if (profile != Profile::ladybyte) {
+        return false;
+      }
+      return name == "key" || name.starts_with("on:") || name == "bind:text"
+        || name == "bind:enabled" || name == "bind:visible" || name == "bind:value"
+        || name == "bind:open" || name == "bind:checked" || name == "bind:selectedIndex";
+    }
+
+    void validateLadybyte(const Node& element, const std::set<std::string>& seen) {
+      for (auto& key : seen) {
+        if (key.starts_with("bind:") && seen.contains(key.substr(5))) {
+          throw Diagnostic{element.range, "conflicting binding " + key, "LBX1004"};
+        }
+      }
+      if ((element.value == "Label" || element.value == "Button" || element.value == "CheckBox"
+            || element.value == "RadioButton" || element.value == "Switch")
+        && (seen.contains("text") || seen.contains("bind:text"))) {
+        for (auto& child : element.children) {
+          if (child.kind != Kind::attribute && child.kind != Kind::comment) {
+            throw Diagnostic{child.range, "text supplied as both attribute and child", "LBX1004"};
+          }
+        }
+      }
+    }
+
+    constexpr std::string_view api = "::ladybyte::ui::declarative::";
+
+    void Generator::ladybyteElement(const Node& n, bool menuChild) {
+      if (n.globals.empty() && n.scoped.empty()) {
+        element(n, menuChild);
+      } else {
+        write(api);
+        write("withStyles(");
+        auto previous = inScope;
+        inScope = !n.scoped.empty();
+        element(n, menuChild);
+        inScope = previous;
+        for (auto list : {&n.globals, &n.scoped}) {
+          write(", {");
+          for (auto& uri : *list) {
+            write(quote(uri));
+            write(",");
+          }
+          write("}");
+        }
+        write(")");
+      }
+    }
+
+    void Generator::element(const Node& n, bool menuChild) {
+      const auto& name = n.value;
+      // Only the Ladybyte profile recognizes widget names.
+      std::string_view base = name;
+      if (auto colon = base.rfind(':'); colon != base.npos) {
+        base.remove_prefix(colon + 1);
+      }
+      bool fragment = n.kind == Kind::fragment;
+      bool menu = base == "Menu" || base == "MenuItem";
+      bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
+        || base == "Switch";
+      // A qualified custom component (e.g. sample::ColorPicker) still takes props.
+      bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
+        && (name == base || name.starts_with("ladybyte::ui::declarative::")
+          || name.starts_with(api));
+      bool builtin = fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+        || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
+        || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
+        || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
+        || base == "Canvas" || base == "Slider" || base == "SpinBox" || base == "ComboBox"
+        || selection || base == "ProgressBar";
+      // A nested factory can return an unstyled description. Mark its root
+      // so selectors in the caller cannot reach the factory's internals.
+      bool boundary = inScope && !builtin;
+      if (boundary) {
+        write(api);
+        write("withStyles(");
+      }
+      std::vector<const Node*> props, methods, children;
+      const Node* title = nullptr;
+      for (auto& item : n.children) {
+        if (item.kind == Kind::comment) {
+          continue;
+        }
+        if (item.kind != Kind::attribute) {
+          children.push_back(&item);
+          continue;
+        }
+        auto& key = item.value;
+        if (menu && key == (base == "Menu" ? "title" : "label")) {
+          title = &item;
+        } else if (key != "props" && (builtin || methodAttribute(Profile::ladybyte, key))) {
+          methods.push_back(&item);
+        } else {
+          props.push_back(&item);
+        }
+      }
+      // Builder setters return rvalue references. Materialize the final value
+      // before it can escape into a reference or decltype(auto) return.
+      if (!methods.empty()) {
+        write("auto(");
+      }
+      if (base == "Separator" && !menuChild) {
+        write(api);
+        write("Element<::ladybyte::ui::Separator>");
+      } else if (fragment) {
+        write(api);
+        write("Fragment");
+      } else {
+        component(n);
+      }
+      write("(");
+      bool comma = false;
+      auto separator = [&] {
+        if (comma) {
+          write(", ");
+        }
+        comma = true;
+      };
+      if (title) {
+        separator();
+        emit(*title);
+      }
+      properties(n, props, comma);
+      if (leaf && children.size() > 1) {
+        separator();
+        write("::std::string{}");
+        for (auto child : children) {
+          write(" + ::std::string(");
+          emit(*child);
+          write(")");
+        }
+      } else {
+        for (auto child : children) {
+          separator();
+          bool label = child->kind == Kind::text
+            && (fragment || base == "Panel" || base == "FocusScope" || base == "Toolbar");
+          if (label) {
+            write(api);
+            write("Label(");
+          }
+          emit(*child, base == "Menu");
+          if (label) {
+            write(")");
+          }
+        }
+      }
+      write(")");
+      for (auto attr : methods) {
+        locate(attr->range.begin.line);
+        auto method = attr->value;
+        if (method == "class") {
+          method = "classes";
+        }
+        if (method == "bind:text") {
+          method = "bindText";
+        }
+        if (method == "bind:enabled") {
+          method = "bindEnabled";
+        }
+        if (method == "bind:visible") {
+          method = "bindVisible";
+        }
+        if (method == "bind:checked") {
+          method = "bindChecked";
+        }
+        if (method == "bind:open") {
+          method = "bindOpen";
+        }
+        if (method == "bind:value") {
+          method = "bindValue";
+        }
+        if (method == "bind:selectedIndex") {
+          method = "bindSelectedIndex";
+        }
+        if (method.starts_with("on:")) {
+          method = "template on<" + method.substr(3) + ">";
+        }
+        write(".");
+        attribute(*attr, method);
+        write("(");
+        if (method != "expand" || attr->children.front().kind != Kind::boolean) {
+          emit(*attr);
+        }
+        write(")");
+      }
+      if (!methods.empty()) {
+        write(")");
+      }
+      if (boundary) {
+        write(", {}, {})");
+      }
+    }
+  }  // namespace detail
+}  // namespace lbx

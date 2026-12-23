@@ -37,7 +37,7 @@ file(WRITE "${src}/main.cc" [=[
 int main(int argc, char**) { return value() != argc || fromLibrary() != argc; }
 ]=])
 run("${CMAKE_COMMAND}" -G "${generator}" -S "${src}" -B "${build}"
-    "-Dhelper=${CMAKE_CURRENT_LIST_DIR}/../cmake/LadybyteLbx.cmake"
+    "-Dhelper=${CMAKE_CURRENT_LIST_DIR}/../../cmake/LadybyteLbx.cmake"
     "-DLADYBYTE_HOST_LBXC=${compiler}" "-DCMAKE_BUILD_TYPE=${config}")
 set(command "${CMAKE_COMMAND}" --build "${build}" --parallel 4)
 if(config)

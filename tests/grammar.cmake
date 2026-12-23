@@ -1,0 +1,6 @@
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../specification/SPECIFICATION.md" spec)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../specification/grammar.ebnf" grammar)
+string(FIND "${spec}" "```ebnf\n${grammar}```" match)
+if(match EQUAL -1)
+    message(FATAL_ERROR "Synchronize grammar.ebnf with section 5")
+endif()

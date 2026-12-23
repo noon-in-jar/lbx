@@ -1,0 +1,8 @@
+return <Item>;                        // Unclosed element
+return <A></B>;                       // Mismatched tags
+return <Item x={1} x={2} />;           // Duplicate attribute
+return <Item x=1 />;                   // Unquoted value
+return <Item x={} />;                  // Empty attribute expression
+return <Item props={p} x={1} />;       // Conflicting property forms
+return <Text>&unknown;</Text>;        // Unknown entity
+return <Item bind:value={state} />;   // Requires an integration profile

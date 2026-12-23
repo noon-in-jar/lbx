@@ -1,0 +1,20 @@
+identifier       = ( letter | "_" ), { letter | digit | "_" } ;
+qualified-name   = [ "::" ], identifier, { "::", identifier } ;
+tag-name         = qualified-name, [ template-arguments ] ;
+attribute-name   = identifier ;
+
+markup           = element | fragment ;
+element          = "<", tag-name, { ws1, attribute }, ws,
+                   ( "/>" | ">", { child }, "</", tag-name, ws, ">" ) ;
+fragment         = "<>", { child }, "</>" ;
+attribute        = attribute-name, [ ws, "=", ws, attribute-value ] ;
+attribute-value  = quoted-string | expression ;
+quoted-string    = '"', { double-quoted-char | entity }, '"'
+                 | "'", { single-quoted-char | entity }, "'" ;
+child            = markup | expression | text | markup-comment ;
+expression       = "{", cpp-expression-body, "}" ;
+markup-comment   = "<!--", comment-body, "-->" ;
+entity           = "&lt;" | "&gt;" | "&amp;" | "&quot;" | "&apos;"
+                 | "&#123;" | "&#125;" ;
+ws               = { whitespace } ;
+ws1              = whitespace, { whitespace } ;

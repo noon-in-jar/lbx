@@ -1,9 +1,11 @@
 #include <fstream>
+#include <lbx/dependencies.h>
+#include <lbx/parser.h>
 #include <set>
 
-#include "scanner.h"
+#include "frontend/scanner.h"
 
-namespace ladybyte::lbx {
+namespace lbx {
   namespace fs = std::filesystem;
 
   namespace {
@@ -78,7 +80,8 @@ namespace ladybyte::lbx {
       }
     }
 
-    std::vector<Include> readIncludes(const fs::path& path, const std::string& source, Profile profile) {
+    std::vector<Include>
+    readIncludes(const fs::path& path, const std::string& source, Profile profile) {
       try {
         if (path.extension() == ".lbx" || path.extension() == ".lbxh") {
           // Mask markup (including apostrophes in text) without shifting diagnostics.
@@ -93,13 +96,13 @@ namespace ladybyte::lbx {
         }
         return Includes(source).read();
       } catch (const Diagnostic& d) {
-        throw std::runtime_error(d.format(path.string(), source));
+        throw DependencyError(path, d, source);
       }
     }
   }  // namespace
 
-  std::vector<fs::path> dependencies(const fs::path& input,
-    const std::vector<fs::path>& directories, Profile profile) {
+  std::vector<fs::path>
+  dependencies(const fs::path& input, const std::vector<fs::path>& directories, Profile profile) {
     std::vector<fs::path> files{fs::absolute(input).lexically_normal()};
     std::set<fs::path> seen{fs::canonical(input)};
     for (std::size_t i = 0; i < files.size(); ++i) {
@@ -127,11 +130,11 @@ namespace ladybyte::lbx {
           break;
         }
         if (!found && !include.conditional && fs::path(include.name).extension() == ".lbxh") {
-          Diagnostic d{include.range, "missing LBX header " + include.name};
-          throw std::runtime_error(d.format(path.string(), source));
+          Diagnostic d{include.range, "missing LBX header " + include.name, "LBX1011"};
+          throw DependencyError(path, d, source);
         }
       }
     }
     return files;
   }
-}  // namespace ladybyte::lbx
+}  // namespace lbx

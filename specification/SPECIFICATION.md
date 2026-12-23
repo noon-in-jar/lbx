@@ -132,6 +132,8 @@ A standalone markup expression at the start of a source file is not a supported 
 
 The following EBNF describes markup syntax. The surrounding C++ grammar is supplied by C++23. `cpp-expression-body` and `template-arguments` are scanner productions rather than context-free descriptions of C++.
 
+Section 5 is authoritative. [grammar.ebnf](grammar.ebnf) mirrors this block and is checked by the test suite.
+
 ```ebnf
 identifier       = ( letter | "_" ), { letter | digit | "_" } ;
 qualified-name   = [ "::" ], identifier, { "::", identifier } ;
@@ -398,17 +400,7 @@ Plain attributes such as `onClick={handler}` remain ordinary typed properties un
 
 ### 12.2 Ladybyte integration
 
-The existing Ladybyte generator is a compatibility profile, not the normative core. Its documented behavior includes:
-
-- Builder setters for selected built-in components and attributes.
-- `key`, `on:EventType` and `bind:*` conventions.
-- Text concatenation for text-bearing widgets and automatic label creation in selected containers.
-- Runtime style registration through `@style` and `@style scoped` directives.
-- Ladybyte-specific fragment, separator, menu and style-scope lowering.
-
-The standalone core MUST NOT depend on these runtime symbols. Ladybyte maintains the meaning of its components, state, CSS handling, event loop and rendering backends. The profile SHOULD preserve existing Ladybyte application source behavior during migration.
-
-The exact Ladybyte profile specification should live in Ladybyte's integration documentation, with conformance fixtures maintained jointly as necessary. The current compiler source contains hard-coded profile rules that must be generalized before the reference implementation fully conforms to the proposed independent core.
+See the [Ladybyte profile](profiles/ladybyte.md). The standalone core MUST NOT depend on Ladybyte runtime symbols.
 
 ## 13. Compilation targets and web interoperability
 
@@ -494,32 +486,15 @@ A conformance suite SHOULD test both successful translation and compilation of v
 
 ---
 
-## Appendix A. Reference compiler migration notes (informative)
 
-This draft is based on the extracted LBX implementation as inspected on 2026-12-23. It is not a claim that the current compiler implements every requirement. In particular:
 
-| Area | Existing implementation | Proposed independent core |
-| --- | --- | --- |
-| Factory calls and named props | Implemented, with special cases | Retain generic C++ lowering |
-| C++ expression scanning | Lexical scanner | Retain restricted boundaries |
-| Fragment lowering | Hard-coded Ladybyte `Fragment` | Unqualified customization call or profile selection |
-| Built-in widgets and text | Hard-coded generator behavior | Move into Ladybyte profile |
-| Event and binding prefixes | Fixed supported list | Profile-specific syntax |
-| `@style` declarations | Hard-coded parser and generator support | Ladybyte extension |
-| Explicit `props` | Special-cased in generator | Enforce mutual exclusion and expression form |
-| Diagnostics and source positions | Byte ranges and `#line` support | Retain; add precise source maps for tools |
-| Independent C++ namespace / CMake package | Legacy `ladybyte::lbx` and `LadybyteLbx` naming | Consider separate API and package migration |
-| UTF-8 / identifier handling | Byte scanner; no full encoding validation established | Explicit portable encoding contract |
-
-Migration should preserve the existing Ladybyte integration through regression tests while adding independent core conformance tests. The compiler's namespace, package naming and profile-registration API are deliberately not fixed by this language document.
-
-## Appendix B. Informative references
+## Appendix A. Informative references
 
 - [LBX repository and reference compiler](https://github.com/noon-in-jar/lbx)
-- [Current compiler API](https://github.com/noon-in-jar/lbx/blob/main/include/ladybyte/lbx/compiler.h)
-- [Current parser](https://github.com/noon-in-jar/lbx/blob/main/src/parser.cc)
-- [Current code generator](https://github.com/noon-in-jar/lbx/blob/main/src/generator.cc)
-- [Current compiler tests](https://github.com/noon-in-jar/lbx/blob/main/tests/compiler.cc)
+- [Current compiler API](https://github.com/noon-in-jar/lbx/blob/main/include/lbx/compiler.h)
+- [Current parser](https://github.com/noon-in-jar/lbx/blob/main/src/frontend/parser.cc)
+- [Current code generator](https://github.com/noon-in-jar/lbx/blob/main/src/codegen/cpp.cc)
+- [Current compiler tests](https://github.com/noon-in-jar/lbx/blob/main/tests/unit/compiler.cc)
 - [Ladybyte's existing LBX language manual](https://github.com/noon-in-jar/ladybyte/blob/main/docs/manual/lbx/Language.md)
 - ISO/IEC 14882:2024, *Programming languages — C++* (C++23).
 - [C++ draft: aggregate initialization](https://eel.is/c++draft/dcl.init.aggr) and [string literals](https://eel.is/c++draft/lex.string) (living draft, informative).

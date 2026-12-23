@@ -1,10 +1,25 @@
 # LBX
 
+Declarative markup for modern C++ — language specification and compiler.
+
 **This code was written using AI**, including the compiler, UI extensions,
 example, tests and documentation. Human review is required before submission.
 
 LBX translates markup expressions in C++23 source files and headers into
-ordinary C++. Building the compiler requires CMake 4 and a C++23 compiler.
+ordinary C++. Your program supplies the factories and decides what a tree
+means. LBX includes no widget library, renderer or runtime.
+
+```cpp
+return <Card title="Welcome"><Text>Hello</Text></Card>;
+```
+
+The core emits the equivalent of `Card(CardProps{.title = "Welcome"}, Text("Hello"))`.
+See [basic.lbx](examples/basic.lbx) for a complete program and
+[components.lbx](examples/components.lbx) for templates and fragments.
+
+## Build and install
+
+Building the compiler requires CMake 4 and a C++23 compiler.
 Tests use Catch2 3, which CMake fetches if needed. Use
 `-DBUILD_TESTING=OFF` to build without tests.
 
@@ -15,16 +30,50 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/build/install"
 ```
 
+## Use the compiler
+
+```sh
+build/lbxc examples/basic.lbx --check
+build/lbxc examples/basic.lbx -o build/basic.cc --source-map build/basic.lbxmap
+c++ -std=c++23 build/basic.cc -o build/basic
+./build/basic
+```
+
+With the installation prefix on `CMAKE_PREFIX_PATH`, translate source files directly in a target.
+
+```cmake
+find_package(LBX 0.1 CONFIG REQUIRED)
+add_executable(example)
+lbx_add_sources(example main.lbx)
+```
+
+For tools that need the compiler API, link `lbx::compiler`.
+
+```cpp
+#include <lbx/compiler.h>
+
+auto translate(std::string_view source) {
+  auto unit = lbx::parse(source);
+  return lbx::generateMapped(unit);
+}
+```
+
+See [compiler and tooling contracts](docs/compiler.md),
+[package integration and migration](docs/integration.md) and
+[architecture](docs/architecture.md). The [grammar](specification/grammar.ebnf)
+mirrors section 5 of the specification. See [development](DEVELOPMENT.md)
+and [language proposals](proposals/README.md) for changes.
+
 ## Translation profiles
 
-The CLI and C++ parser default to the [LBX 0.1 draft](SPECIFICATION.md)
+The CLI and C++ parser default to the [LBX 0.1 draft](specification/SPECIFICATION.md)
 core. Every element is a C++ factory or constructor. Fragments call
 `Fragment(...)` in the current scope. Named attributes initialize
 `NameProps` in source order, or use `props={expression}` alone to pass an
 existing object. Source files must be UTF-8. Nesting is limited to 256 levels.
 
 ```sh
-build/lbxc tests/core.lbx --profile core -o build/core.cc
+build/lbxc examples/components.lbx --profile core -o build/core.cc
 ```
 
 For existing Ladybyte projects, pass `--profile ladybyte` to the CLI or
@@ -35,6 +84,12 @@ Use the same profile for syntax checks and dependency discovery.
 The existing `ladybyte_add_lbx_sources` CMake helper defaults to Ladybyte
 for compatibility. Use `ladybyte_add_lbx_sources(app main.lbx PROFILE core)`
 for independent C++ targets.
+
+## External tooling
+
+Language servers, formatters, linters, editor integrations, Tree-sitter grammars
+and the project website belong in separate projects. This repository supplies
+the specification and the compiler interfaces they can consume.
 
 ## Using LBX with Ladybyte
 
@@ -51,9 +106,10 @@ cmake --build build-ladybyte --target ladybyte-lbx-desktop
 For other layouts, pass `-DLADYBYTE_LBX_SOURCE_DIR=/path/to/lbx` to
 Ladybyte's CMake configuration.
 
-[Language and restrictions](https://github.com/noon-in-jar/ladybyte/blob/main/docs/manual/lbx/Language.md) ·
+[Ladybyte profile](specification/profiles/ladybyte.md) ·
+[Ladybyte manual](https://github.com/noon-in-jar/ladybyte/blob/main/docs/manual/lbx/Language.md) ·
 [Cookbook](https://github.com/noon-in-jar/ladybyte/blob/main/docs/cookbook/LbxDesktop.md) ·
-[Compiler interface](include/ladybyte/lbx/compiler.h)
+[Compiler interface](include/lbx/compiler.h)
 
 The scanner skips C++ literals, comments and logical directive lines. The
 parser switches between opaque C++ regions and an owned markup tree. The

@@ -1,0 +1,37 @@
+# Ladybyte profile for LBX 0.1.0
+
+The existing Ladybyte generator is a compatibility profile, not the normative core. Its documented behavior includes:
+
+- Builder setters for selected built-in components and attributes.
+- `key`, `on:EventType` and `bind:*` conventions.
+- Text concatenation for text-bearing widgets and automatic label creation in selected containers.
+- Runtime style registration through `@style` and `@style scoped` directives.
+- Ladybyte-specific fragment, separator, menu and style-scope lowering.
+
+The standalone core MUST NOT depend on these runtime symbols. Ladybyte maintains the meaning of its components, state, CSS handling, event loop and rendering backends. The profile SHOULD preserve existing Ladybyte application source behavior during migration.
+
+See the [Ladybyte manual](https://github.com/noon-in-jar/ladybyte/blob/main/docs/manual/lbx/Language.md) for runtime contracts.
+
+## Reference profile behavior
+
+Select `ladybyte` explicitly for the CLI and canonical CMake helper.
+The component rules use the final name segment. The selection controls
+`Select`, `ColorPicker` and `DatePicker` use built-in behavior only when
+unqualified or in `ladybyte::ui::declarative`. Other custom components use
+ordinary property aggregates. `key`, event attributes and supported bindings
+become method calls. Explicit `props` may accompany these methods.
+
+- `on:EventType` becomes a templated event registration. Bindings support
+  `text`, `enabled`, `visible`, `checked`, `open`, `value` and `selectedIndex`.
+  A binding conflicts with a direct property of the same name.
+- Label, Button, CheckBox, RadioButton and Switch concatenate multiple
+  children as strings. Panel, FocusScope, Toolbar and fragments wrap
+  text in a declarative Label. The fragment factory is fully qualified.
+- Menu titles and MenuItem labels are positional. A separator outside a menu
+  uses the declarative element wrapper. Builder results are materialized
+  before returning.
+- `@style "app://base.css";` registers an absolute URI for following expressions.
+  `@style scoped "app://local.css";` ends at the enclosing block boundary.
+  Local declarations require `scoped`. Conditional declarations and declarations
+  in embedded expressions are invalid. Translation emits registration calls
+  without loading CSS.
