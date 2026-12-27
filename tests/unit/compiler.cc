@@ -326,3 +326,19 @@ TEST_CASE("Ladybyte Ruby, Rt and Rp preserve contextual Unicode phrasing") {
   }
   CHECK(generate(parse("return <Ruby>plain</Ruby>;")).contains("Ruby("));
 }
+
+TEST_CASE("Ladybyte inline anchors preserve href and reject nested links") {
+  const auto code = generate(parse("return <P onLinkActivated={open}>hello <A href={target}><Em>world</Em></A></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::A"));
+  CHECK(code.contains("onLinkActivated"));
+  CHECK(code.contains("target"));
+  auto rubyLink = generate(parse("return <P><A href='word'><Ruby>漢<Rt>かん</Rt></Ruby></A></P>;", false, Profile::ladybyte));
+  CHECK(rubyLink.contains("InlineTag::A"));
+  CHECK(rubyLink.contains("InlineTag::Ruby"));
+  CHECK_THROWS_AS(parse("return <P><Ruby><A href='x'>漢</A><Rt>かん</Rt></Ruby></P>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <P><Ruby>漢<Rt><A href='x'>かん</A></Rt></Ruby></P>;", false, Profile::ladybyte), Diagnostic);
+  for (auto invalid : {"<P><A>missing</A></P>", "<P><A href='x'><Strong><A href='y'>nested</A></Strong></A></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <A href='x'>element</A>;")).contains("A("));
+}

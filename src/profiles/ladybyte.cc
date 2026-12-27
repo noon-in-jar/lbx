@@ -66,7 +66,7 @@ namespace lbx {
     bool inlineTag(std::string_view name) {
       for (std::string_view base : {"Strong", "Em", "B", "I", "Code", "Kbd", "Samp",
         "Small", "Sub", "Sup", "Span", "Br", "Abbr", "Bdi", "Bdo", "Cite", "Data",
-        "Dfn", "Mark", "Q", "S", "Time", "U", "Var", "Ins", "Del", "Wbr", "Ruby", "Rt", "Rp"})
+        "Dfn", "Mark", "Q", "S", "Time", "U", "Var", "Ins", "Del", "Wbr", "Ruby", "Rt", "Rp", "A"})
         if (documentFactory(name, base)) return true;
       return false;
     }
@@ -109,7 +109,7 @@ namespace lbx {
           if (child.kind == Kind::comment) continue;
           if (child.kind == Kind::attribute) {
             const auto& key = child.value;
-            bool allowed = (is("Abbr") && key == "title") || (is("Data") && key == "value")
+            bool allowed = (is("A") && key == "href") || (is("Abbr") && key == "title") || (is("Data") && key == "value")
               || ((is("Time") || is("Ins") || is("Del")) && key == "datetime")
               || ((is("Q") || is("Ins") || is("Del")) && key == "cite")
               || ((is("Bdi") || is("Bdo")) && key == "dir");
@@ -135,7 +135,7 @@ namespace lbx {
           const auto validRow = [&](const auto& self, const Node& n) -> bool {
             if (n.inlineMarkup && (documentFactory(n.value, "Ruby") ||
                   documentFactory(n.value, "Rt") || documentFactory(n.value, "Rp") ||
-                  documentFactory(n.value, "Br") || documentFactory(n.value, "Wbr"))) return false;
+                  documentFactory(n.value, "Br") || documentFactory(n.value, "Wbr") || documentFactory(n.value, "A"))) return false;
             return std::ranges::all_of(n.children, [&](const auto& child) { return self(self, child); });
           };
           for (const auto& child : element.children) {
@@ -163,6 +163,17 @@ namespace lbx {
           if (openingRp || !annotated)
             throw Diagnostic{element.range, "Ruby requires an Rt annotation", "LBX1004"};
         }
+        if (is("A")) {
+          if (!seen.contains("href")) throw Diagnostic{element.range, "A requires href", "LBX1004"};
+          const auto nestedAnchor = [&](auto&& recurse, const Node& n) -> bool {
+            for (const auto& child : n.children)
+              if ((child.inlineMarkup && documentFactory(child.value, "A")) || recurse(recurse, child))
+                return true;
+            return false;
+          };
+          if (nestedAnchor(nestedAnchor, element))
+            throw Diagnostic{element.range, "Nested inline anchors are not allowed", "LBX1004"};
+        }
         if (is("Bdo") && !seen.contains("dir"))
           throw Diagnostic{element.range, "Bdo requires dir=ltr or dir=rtl", "LBX1004"};
         return;
@@ -180,7 +191,7 @@ namespace lbx {
           if (child.inlineMarkup && (documentFactory(child.value, "Rt") || documentFactory(child.value, "Rp")))
             throw Diagnostic{child.range, "Rt and Rp are direct children of Ruby", "LBX1004"};
           if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
-            throw Diagnostic{child.range, "Expected text or supported inline formatting; links and widgets are not inline text", "LBX1004"};
+            throw Diagnostic{child.range, "Expected text or supported inline formatting; widgets are not inline text", "LBX1004"};
         }
       }
       if (documentFactory(element.value, "Window")) {
