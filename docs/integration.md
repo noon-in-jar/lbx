@@ -71,3 +71,10 @@ dynamic children are validated by the UI model. Cell `colspan` and column
 `span` map to `columnSpan` (1–1000), and header `scope` maps to
 `headerScope`. These are native C++ properties, not browser script.
 Rowspan is not part of the current native fixed-track contract.
+
+### Disclosure
+
+The Ladybyte profile recognizes Details and Summary (text-only first child)
+and lowers `open`, `bind:open` and `onToggle` to the shared retained
+disclosure model. The remainder of the Details children stay mounted while
+closed. No application-authored JavaScript is needed.

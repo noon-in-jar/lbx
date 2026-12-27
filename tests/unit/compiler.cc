@@ -417,3 +417,10 @@ TEST_CASE("Ladybyte validates semantic table content and lowers span and scope")
   CHECK_THROWS_AS(parse("return <Table><Tr><Td colspan='0'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
   CHECK_THROWS_AS(parse("return <Table><Tr><Td rowspan='2'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
 }
+
+TEST_CASE("Ladybyte details and summary compile semantic disclosure bindings") {
+  auto code=generate(parse("return <Details bind:open={state}><Summary>Answer</Summary><P>Body</P></Details>;",false,Profile::ladybyte));
+  CHECK(code.contains("Details("));CHECK(code.contains("Summary("));CHECK(code.contains("bindOpen("));
+  CHECK_THROWS_AS(parse("return <Panel><Summary>Bad</Summary></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Details><P/><Summary>Late</Summary></Details>;",false,Profile::ladybyte),Diagnostic);
+}

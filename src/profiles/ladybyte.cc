@@ -122,7 +122,7 @@ namespace lbx {
         "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
         "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td"})
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td", "Details", "Summary"})
         if (documentFactory(name, base)) return true;
       return documentText(name) || documentVoid(name);
     }
@@ -321,6 +321,18 @@ namespace lbx {
         else if(tableMember(child.value)) valid=false;
         if(!valid) throw Diagnostic{child.range,"Invalid table parent, child or order","LBX1004"};
       }
+      if (is("Summary")) {
+        for(const auto& child:element.children)
+          if(child.kind!=Kind::attribute && child.kind!=Kind::comment && child.kind!=Kind::text && child.kind!=Kind::expression)
+            throw Diagnostic{child.range,"Summary accepts text only","LBX1004"};
+      }
+      bool firstDisclosureChild=true;
+      for(const auto& child:element.children) {
+        if(child.kind==Kind::attribute||child.kind==Kind::comment||scopedStyleChild(element,child)) continue;
+        if(child.kind==Kind::element && documentFactory(child.value,"Summary") && (!is("Details")||!firstDisclosureChild))
+          throw Diagnostic{child.range,"Summary must be first in Details","LBX1004"};
+        firstDisclosureChild=false;
+      }
       if (is("Form")) {
         const auto nested = [&](auto&& recurse, const Node& n) -> bool {
           for (const auto& child : n.children)
@@ -368,10 +380,10 @@ namespace lbx {
     // Match only the unqualified or framework-qualified factory name.
     // Other namespaces may have their own Header, Main, Section, etc.
     bool semanticContainer(std::string_view name, std::string_view base) {
-      static constexpr std::array<std::string_view, 35> names{
+      static constexpr std::array<std::string_view, 36> names{
         "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
         "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td"
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td", "Details"
       };
       constexpr auto qualified = api.substr(2);
       return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
@@ -470,7 +482,7 @@ namespace lbx {
       const bool listMenu = !menuChild && semanticMenu(n);
       bool menu = !listMenu && (base == "Menu" || base == "MenuItem");
       bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
-        || base == "Switch" || documentText(name) || documentFactory(name, "Option");
+        || base == "Switch" || documentFactory(name,"Summary") || documentText(name) || documentFactory(name, "Option");
       // A qualified custom component (e.g. sample::ColorPicker) still takes props.
       bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
