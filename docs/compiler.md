@@ -104,3 +104,13 @@ Q/Ins/Del cite, and Bdi/Bdo dir. Bdo requires ltr or rtl. Br and Wbr are
 empty. Inline widgets and unsupported attributes produce diagnostics.
 This requires the matching Ladybyte RichText API; Link activation and Ruby
 annotation layout are not included in this compiler slice.
+
+
+### Contextual ruby annotations
+
+`<P><Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby></P>`
+lowers to a single retained rich-text description with Ruby, Rt and Rp
+marks. The Ladybyte profile requires Rt/Rp to be direct Ruby children,
+each Rt to follow base phrasing, and the pair to contain no nested ruby
+or Br/Wbr. Runtime C++ expressions are validated by the owned RichText
+model. Core-profile and standalone custom components are unchanged.

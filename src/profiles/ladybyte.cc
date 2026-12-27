@@ -66,7 +66,7 @@ namespace lbx {
     bool inlineTag(std::string_view name) {
       for (std::string_view base : {"Strong", "Em", "B", "I", "Code", "Kbd", "Samp",
         "Small", "Sub", "Sup", "Span", "Br", "Abbr", "Bdi", "Bdo", "Cite", "Data",
-        "Dfn", "Mark", "Q", "S", "Time", "U", "Var", "Ins", "Del", "Wbr"})
+        "Dfn", "Mark", "Q", "S", "Time", "U", "Var", "Ins", "Del", "Wbr", "Ruby", "Rt", "Rp"})
         if (documentFactory(name, base)) return true;
       return false;
     }
@@ -123,6 +123,46 @@ namespace lbx {
           } else if (empty || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
             throw Diagnostic{child.range, "Expected inline text, expression or formatting; Br and Wbr are empty", "LBX1004"};
         }
+        const auto annotation = [](const Node& n) {
+          return n.inlineMarkup && (documentFactory(n.value, "Rt") || documentFactory(n.value, "Rp"));
+        };
+        if (!is("Ruby")) {
+          for (const auto& child : element.children)
+            if (annotation(child))
+              throw Diagnostic{child.range, "Rt and Rp are direct children of Ruby", "LBX1004"};
+        } else {
+          bool base = false, annotated = false, openingRp = false, closingRp = false, justAnnotated = false;
+          const auto validRow = [&](const auto& self, const Node& n) -> bool {
+            if (n.inlineMarkup && (documentFactory(n.value, "Ruby") ||
+                  documentFactory(n.value, "Rt") || documentFactory(n.value, "Rp") ||
+                  documentFactory(n.value, "Br") || documentFactory(n.value, "Wbr"))) return false;
+            return std::ranges::all_of(n.children, [&](const auto& child) { return self(self, child); });
+          };
+          for (const auto& child : element.children) {
+            if (child.kind == Kind::attribute || child.kind == Kind::comment) continue;
+            if (annotation(child)) {
+              if (!std::ranges::all_of(child.children, [&](const auto& item) { return validRow(validRow, item); }))
+                throw Diagnostic{child.range, "A ruby annotation requires single-line phrasing content", "LBX1004"};
+              if (documentFactory(child.value, "Rt")) {
+                if (!base) throw Diagnostic{child.range, "Rt requires a preceding ruby base", "LBX1004"};
+                annotated = justAnnotated = true;
+                base = openingRp = closingRp = false;
+              } else if (base && !openingRp) openingRp = true;
+              else if (justAnnotated && !closingRp) closingRp = true;
+              else throw Diagnostic{child.range, "Rp must delimit an Rt annotation", "LBX1004"};
+            } else {
+              const bool whitespace = child.kind == Kind::text &&
+                child.value.find_first_not_of(" \t\n\r\f") == std::string::npos;
+              if (whitespace && (openingRp || justAnnotated)) continue;
+              if (openingRp || !validRow(validRow, child))
+                throw Diagnostic{child.range, "Ruby requires single-line phrasing content and Rt annotations", "LBX1004"};
+              if (!whitespace) base = true;
+              justAnnotated = false;
+            }
+          }
+          if (openingRp || !annotated)
+            throw Diagnostic{element.range, "Ruby requires an Rt annotation", "LBX1004"};
+        }
         if (is("Bdo") && !seen.contains("dir"))
           throw Diagnostic{element.range, "Bdo requires dir=ltr or dir=rtl", "LBX1004"};
         return;
@@ -137,6 +177,8 @@ namespace lbx {
       if (richTextRoot(element.value) || documentVoid(element.value)) {
         for (auto& child : element.children) {
           if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
+          if (child.inlineMarkup && (documentFactory(child.value, "Rt") || documentFactory(child.value, "Rp")))
+            throw Diagnostic{child.range, "Rt and Rp are direct children of Ruby", "LBX1004"};
           if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
             throw Diagnostic{child.range, "Expected text or supported inline formatting; links and widgets are not inline text", "LBX1004"};
         }

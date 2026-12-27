@@ -308,3 +308,21 @@ TEST_CASE("Ladybyte contextual inline nodes preserve text and reject widget chil
   CHECK(generate(parse("return <Span>plain</Span>;", false, Profile::ladybyte)).contains("Span(::ladybyte::ui::declarative::Label("));
   CHECK(generate(parse("return <Strong>plain</Strong>;")).contains("Strong("));
 }
+
+
+TEST_CASE("Ladybyte Ruby, Rt and Rp preserve contextual Unicode phrasing") {
+  auto code = generate(parse("return <P><Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>{reading}</Rt></Ruby>!</P>;",
+    false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::Ruby"));
+  CHECK(code.contains("InlineTag::Rt"));
+  CHECK(code.contains("InlineTag::Rp"));
+  CHECK(code.contains("(reading)"));
+  for (auto invalid : {"<P><Rt>reading</Rt></P>", "<P><Strong><Rp>(</Rp></Strong></P>",
+      "<P><Ruby>base</Ruby></P>", "<P><Ruby><Rt>reading</Rt></Ruby></P>",
+      "<P><Ruby>base<Br/><Rt>reading</Rt></Ruby></P>",
+      "<P><Ruby>base<Rt><Ruby>x<Rt>y</Rt></Ruby></Rt></Ruby></P>",
+      "<P><Ruby>base<Rp>(</Rp></Ruby></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <Ruby>plain</Ruby>;")).contains("Ruby("));
+}
