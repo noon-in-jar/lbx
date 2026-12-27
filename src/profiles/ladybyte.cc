@@ -108,6 +108,11 @@ namespace lbx {
       return directItem || !expression;
     }
 
+    bool choiceMetadata(std::string_view name) {
+      return documentFactory(name, "Option") || documentFactory(name, "Optgroup") ||
+        documentFactory(name, "Datalist");
+    }
+
     bool scopedVisualRoot(std::string_view name) {
       // Style belongs to the actual returned UI root, not to an opaque
       // custom factory invocation (which may already establish its scope).
@@ -216,6 +221,41 @@ namespace lbx {
         }
       }
       auto is = [&](std::string_view tag) { return documentFactory(element.value, tag); };
+      if (choiceMetadata(element.value)) {
+        for (const auto& child : element.children) {
+          if (child.kind == Kind::comment) continue;
+          if (child.kind == Kind::attribute) {
+            const bool allowed = is("Option") ? (child.value == "value" || child.value == "disabled")
+              : is("Optgroup") ? (child.value == "label" || child.value == "disabled") : false;
+            if (!allowed) throw Diagnostic{child.range, "Unsupported contextual option attribute", "LBX1004"};
+          } else if (is("Option")) {
+            if (child.kind != Kind::text && child.kind != Kind::expression)
+              throw Diagnostic{child.range, "Option accepts text only", "LBX1004"};
+          } else if (child.kind != Kind::expression &&
+              (child.kind != Kind::element || !documentFactory(child.value, "Option")))
+            throw Diagnostic{child.range, "Optgroup and Datalist accept Option children", "LBX1004"};
+        }
+      }
+      for (const auto& child : element.children) {
+        if (child.kind != Kind::element || !choiceMetadata(child.value)) continue;
+        const bool valid = documentFactory(child.value, "Datalist") ? is("TextInput")
+          : documentFactory(child.value, "Optgroup") ? (is("Select") || is("ComboBox"))
+          : (is("Select") || is("ComboBox") || is("Optgroup") || is("Datalist"));
+        if (!valid)
+          throw Diagnostic{child.range, "Option, Optgroup and Datalist require a compatible parent control", "LBX1004"};
+      }
+      if (is("TextInput")) {
+        int count = 0;
+        for (const auto& child : element.children)
+          if (child.kind == Kind::element && documentFactory(child.value, "Datalist")) ++count;
+        if (count > 1 || (count && seen.contains("suggestions")))
+          throw Diagnostic{element.range, "TextInput accepts one Datalist", "LBX1004"};
+      }
+      if ((is("Select") || is("ComboBox")) && (seen.contains("items") || seen.contains("options"))) {
+        for (const auto& child : element.children)
+          if (child.kind == Kind::element && choiceMetadata(child.value))
+            throw Diagnostic{child.range, "Supply choices as attributes or children, not both", "LBX1004"};
+      }
       if (is("Ul") || is("Ol") || is("ListMenu") || is("Dl") || semanticMenu(element)) {
         for (const auto& child : element.children) {
           if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
@@ -306,7 +346,7 @@ namespace lbx {
       const bool inlineScope = std::ranges::any_of(n.children, [&](const auto& child) {
         return scopedStyleChild(n, child);
       });
-      if (metadataElement(n.value) || (n.globals.empty() && n.scoped.empty() && !inlineScope)) {
+      if (metadataElement(n.value) || choiceMetadata(n.value) || (n.globals.empty() && n.scoped.empty() && !inlineScope)) {
         element(n, menuChild);
       } else {
         write(api);
@@ -380,13 +420,13 @@ namespace lbx {
       const bool listMenu = !menuChild && semanticMenu(n);
       bool menu = !listMenu && (base == "Menu" || base == "MenuItem");
       bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
-        || base == "Switch" || documentText(name);
+        || base == "Switch" || documentText(name) || documentFactory(name, "Option");
       // A qualified custom component (e.g. sample::ColorPicker) still takes props.
       bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
       const bool semantic = listMenu || semanticContainer(name, base);
-      const bool metadata = metadataElement(name);
+      const bool metadata = metadataElement(name) || choiceMetadata(name);
       bool builtin = metadata || semantic || documentVoid(name) || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
