@@ -220,3 +220,26 @@ return <Main id="page"><Section class="card"><Span>Text</Span>
   CHECK_THROWS_AS(parse("return <Main visible bind:visible={shown}/>;", false, Profile::ladybyte),
     Diagnostic);
 }
+
+
+TEST_CASE("Ladybyte document metadata lowers separately from visual styles") {
+  const auto source = R"(void setup() {
+@style scoped "app://main.css";
+context.setHead(<Head><Title>Ladybyte</Title><Meta name="description" content="Hello"/>
+<Base href="app://styles/"/><Link rel="stylesheet" href="main.css"/>
+<Style>{cssText}</Style></Head>);
+return <Main/>;
+})";
+  auto code = generate(parse(source, false, Profile::ladybyte));
+  CHECK(code.contains("Head(Title(\"Ladybyte\")"));
+  CHECK(code.contains("Meta().name(\"description\").content(\"Hello\")"));
+  CHECK(code.contains("Base().href(\"app://styles/\")"));
+  CHECK(code.contains("Link().rel(\"stylesheet\").href(\"main.css\")"));
+  CHECK(code.contains("Style((cssText))"));
+  CHECK_FALSE(code.contains("withStyles(Head("));
+  CHECK(code.contains("withStyles(Main()"));
+  CHECK(generate(parse("return <custom::Title name='title'/>;", false, Profile::ladybyte))
+    == "return custom::Title(custom::TitleProps{.name = \"title\"});");
+  CHECK(generate(parse("return <Meta name='description'/>;"))
+    == "return Meta(MetaProps{.name = \"description\"});");
+}

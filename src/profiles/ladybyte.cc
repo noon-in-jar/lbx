@@ -86,8 +86,21 @@ namespace lbx {
         && std::ranges::find(names, base) != names.end();
     }
 
+    bool metadataElement(std::string_view name) {
+      auto base = name;
+      if (auto colon = base.rfind(':'); colon != base.npos)
+        base.remove_prefix(colon + 1);
+      constexpr auto qualified = api.substr(2);
+      static constexpr std::array<std::string_view, 6> names{
+        "Head", "Title", "Meta", "Link", "Style", "Base"
+      };
+      return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
+        || (name.starts_with(qualified) && name.substr(qualified.size()) == base))
+        && std::ranges::find(names, base) != names.end();
+    }
+
     void Generator::ladybyteElement(const Node& n, bool menuChild) {
-      if (n.globals.empty() && n.scoped.empty()) {
+      if (metadataElement(n.value) || (n.globals.empty() && n.scoped.empty())) {
         element(n, menuChild);
       } else {
         write(api);
@@ -124,7 +137,8 @@ namespace lbx {
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
       const bool semantic = semanticContainer(name, base);
-      bool builtin = semantic || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+      const bool metadata = metadataElement(name);
+      bool builtin = metadata || semantic || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
         || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
@@ -183,7 +197,7 @@ namespace lbx {
         emit(*title);
       }
       properties(n, props, comma);
-      if (leaf && children.size() > 1) {
+      if ((leaf || (metadata && (base == "Title" || base == "Style"))) && children.size() > 1) {
         separator();
         write("::std::string{}");
         for (auto child : children) {

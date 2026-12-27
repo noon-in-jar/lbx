@@ -41,3 +41,12 @@ become method calls. Explicit `props` may accompany these methods.
   Local declarations require `scoped`. Conditional declarations and declarations
   in embedded expressions are invalid. Translation emits registration calls
   without loading CSS.
+
+
+The nonvisual document metadata factories `Head`, `Title`, `Meta`,
+`Link`, `Style` and `Base` also use builder attribute lowering for
+unqualified or exactly framework-qualified names. Title and Style
+concatenate text children rather than creating labels. Metadata factories
+are not UI descriptions and do not receive runtime stylesheet wrappers.
+Use them through the document-head API in Ladybyte; the core stays
+framework-independent. Custom qualified names retain their own props.
