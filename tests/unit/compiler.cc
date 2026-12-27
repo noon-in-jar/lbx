@@ -260,3 +260,32 @@ TEST_CASE("Ladybyte Window, Body and text block widgets lower to shared builders
   CHECK_THROWS_AS(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Br>text</Br>;", false, Profile::ladybyte), Diagnostic);
 }
+
+
+TEST_CASE("Ladybyte Style preserves literal CSS and creates a nearest component scope") {
+  const auto source = R"LBX(return <Panel class="player">
+    <Style>/* CSS with </Style> inside a comment */
+      .player { padding: 16px; }
+      Button { border-radius: 8px; }
+    </Style>
+    <Button>Play</Button>
+    <Nested/>
+    <Panel><Style>Button { color: red; }</Style><Button>Local</Button></Panel>
+  </Panel>;)LBX";
+  const auto tree = parse(source, false, Profile::ladybyte);
+  const auto code = generate(tree);
+  CHECK(code.contains("inlineStyleSource(\"/* CSS with </Style> inside a comment */"));
+  CHECK(code.contains("Button { border-radius: 8px; }"));
+  CHECK(code.contains("withStyles(Nested(), {}, {})"));
+  CHECK(code.contains("inlineStyleSource(\"Button { color: red; }\")"));
+  CHECK_FALSE(code.contains("Panel(Style("));
+  const auto global = generate(parse("return <Head><Style>Button { color: red; }</Style></Head>;",
+    false, Profile::ladybyte));
+  CHECK(global.contains("Head(Style(\"Button { color: red; }\"))"));
+  CHECK_FALSE(global.contains("inlineStyleSource"));
+  CHECK_THROWS_AS(parse("return <Panel><Style>{css}</Style></Panel>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <custom::Player><Style>Button { color: red; }</Style></custom::Player>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Panel><Style text=\"x\"/></Panel>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Panel><Style>Button {color:red;}</Panel>;", false, Profile::ladybyte), Diagnostic);
+  CHECK(generate(parse("return <Style>text</Style>;")) == "return Style(\"text\");");
+}

@@ -202,6 +202,35 @@ namespace lbx {
               element.children.push_back(std::move(attr));
             }
           }
+          // Ladybyte's Style is raw CSS, except legacy leading braced C++
+          // expressions (e.g. <Style>{R"(...)"} </Style>).
+          if (!closed && profile == Profile::ladybyte && detail::documentFactory(element.value, "Style")) {
+            auto begin = pos;
+            blanks();
+            bool legacy = peek() == '{';
+            pos = begin;
+            if (!legacy) {
+              // CSS strings and comments are opaque even when they contain the closing tag.
+              const auto endTag = "</" + element.value;
+              while (!done()) {
+                if (at(endTag) && (peek(endTag.size()) == '>' || space(peek(endTag.size())))) break;
+                if (take("/*")) {
+                  until("*/", begin, "CSS comment");
+                } else if (peek() == '\'' || peek() == '"') {
+                  const auto quote = peek();
+                  advance();
+                  while (!done() && peek() != quote) {
+                    if (take("\\") && !done()) advance();
+                    else if (!done()) advance();
+                  }
+                  if (done()) error(begin, "unterminated CSS string", "LBX1004");
+                  advance();
+                } else advance();
+              }
+              if (done()) error(start, "unclosed tag <" + element.value + ">", "LBX1003");
+              element.children.push_back(node(Kind::text, begin, slice(begin)));
+            }
+          }
           while (!closed) {
             auto child = pos;
             if (done()) {

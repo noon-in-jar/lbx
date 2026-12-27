@@ -69,10 +69,38 @@ namespace lbx {
         || name == "bind:open" || name == "bind:checked" || name == "bind:selectedIndex";
     }
 
+    bool styleChild(const Node& child) {
+      return child.kind == Kind::element && documentFactory(child.value, "Style");
+    }
+
+    bool scopedStyleChild(const Node& parent, const Node& child) {
+      return !documentFactory(parent.value, "Head") && styleChild(child);
+    }
+
+    bool scopedVisualRoot(std::string_view name) {
+      // Style belongs to the actual returned UI root, not to an opaque
+      // custom factory invocation (which may already establish its scope).
+      for (std::string_view base : {"Panel", "Toolbar", "Label", "Button", "CheckBox",
+        "RadioButton", "Switch", "TextInput", "TextArea", "Image", "Canvas",
+        "Slider", "ProgressBar", "SpinBox", "ComboBox", "Select", "ScrollBar",
+        "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
+        "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
+        "Section", "Search", "Figure", "Figcaption", "Window", "Body"})
+        if (documentFactory(name, base)) return true;
+      return documentText(name) || documentVoid(name);
+    }
+
     void validateLadybyte(const Node& element, const std::set<std::string>& seen) {
+      for (const auto& child : element.children) {
+        if (!scopedStyleChild(element, child)) continue;
+        // Inline styles are attached to a tangible component root. No dynamic
+        // expressions or attributes; use the existing Head form for those.
+        if (!scopedVisualRoot(element.value) || std::ranges::any_of(child.children, [](const auto& item) { return item.kind != Kind::text; }))
+          throw Diagnostic{child.range, "Scoped Style requires a component root and literal CSS text", "LBX1004"};
+      }
       if (documentText(element.value) || documentVoid(element.value)) {
         for (auto& child : element.children) {
-          if (child.kind == Kind::attribute || child.kind == Kind::comment) continue;
+          if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
           if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression))
             throw Diagnostic{child.range, "Expected plain text; rich inline flow is not implemented", "LBX1004"};
         }
@@ -80,7 +108,7 @@ namespace lbx {
       if (documentFactory(element.value, "Window")) {
         bool body = false;
         for (const auto& child : element.children) {
-          if (child.kind == Kind::attribute || child.kind == Kind::comment) continue;
+          if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
           if (body || child.kind != Kind::element || !documentFactory(child.value, "Body"))
             throw Diagnostic{child.range, "Window accepts a single Body child", "LBX1004"};
           body = true;
@@ -95,7 +123,7 @@ namespace lbx {
             || element.value == "RadioButton" || element.value == "Switch" || documentText(element.value))
         && (seen.contains("text") || seen.contains("bind:text"))) {
         for (auto& child : element.children) {
-          if (child.kind != Kind::attribute && child.kind != Kind::comment) {
+          if (child.kind != Kind::attribute && child.kind != Kind::comment && !scopedStyleChild(element, child)) {
             throw Diagnostic{child.range, "text supplied as both attribute and child", "LBX1004"};
           }
         }
@@ -131,13 +159,16 @@ namespace lbx {
     }
 
     void Generator::ladybyteElement(const Node& n, bool menuChild) {
-      if (metadataElement(n.value) || (n.globals.empty() && n.scoped.empty())) {
+      const bool inlineScope = std::ranges::any_of(n.children, [&](const auto& child) {
+        return scopedStyleChild(n, child);
+      });
+      if (metadataElement(n.value) || (n.globals.empty() && n.scoped.empty() && !inlineScope)) {
         element(n, menuChild);
       } else {
         write(api);
         write("withStyles(");
         auto previous = inScope;
-        inScope = !n.scoped.empty();
+        inScope = previous || !n.scoped.empty() || inlineScope;
         element(n, menuChild);
         inScope = previous;
         for (auto list : {&n.globals, &n.scoped}) {
@@ -145,6 +176,16 @@ namespace lbx {
           for (auto& uri : *list) {
             write(quote(uri));
             write(",");
+          }
+          if (list == &n.scoped) {
+            for (const auto& child : n.children) {
+              if (!scopedStyleChild(n, child)) continue;
+              write(api);
+              write("inlineStyleSource(");
+              if (child.children.empty()) write("\"\"");
+              else emit(child.children.front());
+              write("),");
+            }
           }
           write("}");
         }
@@ -177,7 +218,9 @@ namespace lbx {
         || selection || base == "ProgressBar";
       // A nested factory can return an unstyled description. Mark its root
       // so selectors in the caller cannot reach the factory's internals.
-      bool boundary = inScope && !builtin;
+      bool boundary = inScope && !builtin && !std::ranges::any_of(n.children, [&](const auto& child) {
+        return scopedStyleChild(n, child);
+      });
       if (boundary) {
         write(api);
         write("withStyles(");
@@ -185,7 +228,7 @@ namespace lbx {
       std::vector<const Node*> props, methods, children;
       const Node* title = nullptr;
       for (auto& item : n.children) {
-        if (item.kind == Kind::comment) {
+        if (item.kind == Kind::comment || scopedStyleChild(n, item)) {
           continue;
         }
         if (item.kind != Kind::attribute) {

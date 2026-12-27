@@ -62,3 +62,22 @@ string expressions (or text / bind:text), and reject nested element
 markup until shared rich inline text flow is implemented. Br and Hr are
 empty elements. The core profile and application-qualified custom
 factories retain their existing interpretation.
+
+
+## Inline Style blocks
+
+For the Ladybyte profile only, the unqualified or framework-qualified
+`Style` tag captures its content literally (including newlines, braces,
+strings and CSS comments). A closing tag in a CSS string or comment is
+not the end of the block. The Core profile is unchanged. Within a Head,
+a leading braced C++ expression remains supported for compatibility.
+
+A literal Style child of a visual element is scoped to the parent
+description and is not emitted as a rendered child. The generator adds
+its CSS to the parent's existing scoped styles, after any lexical
+`@style scoped` sheets, and marks nested components as scope boundaries.
+Scoped Style children cannot have attributes or C++ expressions, and
+must belong to the actual built-in visual root returned by a component, rather
+than a free fragment or opaque custom component invocation. Multiple
+blocks are applied in source order. The runtime validates CSS using the
+supported flat resource-free stylesheet subset.
