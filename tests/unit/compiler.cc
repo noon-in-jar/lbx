@@ -391,3 +391,17 @@ TEST_CASE("Ladybyte form composition uses existing label and control builders") 
   CHECK_THROWS_AS(parse("return <Form><Panel><Form/></Panel></Form>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Fieldset><TextInput/><Legend>Late</Legend></Fieldset>;", false, Profile::ladybyte), Diagnostic);
 }
+
+TEST_CASE("Ladybyte contextual select choices and datalist lower as values") {
+  auto code = generate(parse("return <Panel><Select selectedIndex={1}><Option value='de'>German</Option><Optgroup label='Other' disabled><Option>French</Option></Optgroup></Select><TextInput><Datalist><Option value='Berlin'>Berlin</Option></Datalist></TextInput></Panel>;", false, Profile::ladybyte));
+  CHECK(code.contains("Option(\"German\")"));
+  CHECK(code.contains(".value(\"de\")"));
+  CHECK(code.contains("Optgroup(Option(\"French\"))"));
+  CHECK(code.contains("Datalist("));
+  CHECK_FALSE(code.contains("OptionProps"));
+  CHECK_THROWS_AS(parse("return <Panel><Option>Invalid</Option></Panel>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Select><Optgroup><Optgroup/></Optgroup></Select>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <TextInput><Datalist/><Datalist/></TextInput>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Select items={items}><Option/></Select>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <TextArea><Datalist/></TextArea>;", false, Profile::ladybyte), Diagnostic);
+}
