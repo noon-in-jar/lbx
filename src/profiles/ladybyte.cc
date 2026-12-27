@@ -484,7 +484,7 @@ namespace lbx {
       bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
         || base == "Switch" || documentFactory(name,"Summary") || documentText(name) || documentFactory(name, "Option");
       // A qualified custom component (e.g. sample::ColorPicker) still takes props.
-      bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
+      bool selection = (base == "Select" || base == "FileInput" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
       const bool semantic = listMenu || semanticContainer(name, base);
