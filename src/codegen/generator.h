@@ -26,5 +26,6 @@ namespace lbx::detail {
       void coreElement(const Node& n);
       void ladybyteElement(const Node& n, bool menuChild);
       void element(const Node& n, bool menuChild);
+      void richChild(const Node& n);
   };
 }  // namespace lbx::detail

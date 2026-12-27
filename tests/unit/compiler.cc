@@ -257,7 +257,7 @@ TEST_CASE("Ladybyte Window, Body and text block widgets lower to shared builders
   CHECK_THROWS_AS(parse("return <Window><P>wrong</P></Window>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Window><Body/><Body/></Window>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <H2 text='one'>two</H2>;", false, Profile::ladybyte), Diagnostic);
-  CHECK_THROWS_AS(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte), Diagnostic);
+  CHECK(generate(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte)).contains("RichText::mark"));
   CHECK_THROWS_AS(parse("return <Br>text</Br>;", false, Profile::ladybyte), Diagnostic);
 }
 
@@ -288,4 +288,23 @@ TEST_CASE("Ladybyte Style preserves literal CSS and creates a nearest component 
   CHECK_THROWS_AS(parse("return <Panel><Style text=\"x\"/></Panel>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Panel><Style>Button {color:red;}</Panel>;", false, Profile::ladybyte), Diagnostic);
   CHECK(generate(parse("return <Style>text</Style>;")) == "return Style(\"text\");");
+}
+
+TEST_CASE("Ladybyte contextual inline nodes preserve text and reject widget children") {
+  const auto code = generate(parse("return <P>Hello <Strong>bold <Em>{word}</Em></Strong> text <Bdi dir='rtl'>שלום</Bdi><Br/><Wbr/><Abbr title='abc'>A</Abbr></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("\"Hello \""));
+  CHECK(code.contains("\"bold \""));
+  CHECK(code.contains("\" text \""));
+  CHECK(code.contains("InlineTag::Bdi"));
+  CHECK(code.contains("InlineTag::Wbr"));
+  CHECK(code.contains("::std::string(\"rtl\")"));
+  CHECK(code.contains("::std::string(\"abc\")"));
+  CHECK_FALSE(code.contains("StrongProps"));
+  for (auto invalid : {"<P><Strong><Button/></Strong></P>", "<P><Br>text</Br></P>",
+      "<P><Wbr><Em/></Wbr></P>", "<P><Bdo>text</Bdo></P>", "<P><Bdo dir='auto'>text</Bdo></P>",
+      "<P><Strong onclick='x'>text</Strong></P>", "<P text='conflict'><Em>x</Em></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <Span>plain</Span>;", false, Profile::ladybyte)).contains("Span(::ladybyte::ui::declarative::Label("));
+  CHECK(generate(parse("return <Strong>plain</Strong>;")).contains("Strong("));
 }

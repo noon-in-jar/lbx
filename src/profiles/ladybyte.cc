@@ -60,6 +60,17 @@ namespace lbx {
       return documentFactory(name, "Br") || documentFactory(name, "Hr");
     }
 
+    bool richTextRoot(std::string_view name) {
+      return documentText(name) || documentFactory(name, "Label");
+    }
+    bool inlineTag(std::string_view name) {
+      for (std::string_view base : {"Strong", "Em", "B", "I", "Code", "Kbd", "Samp",
+        "Small", "Sub", "Sup", "Span", "Br", "Abbr", "Bdi", "Bdo", "Cite", "Data",
+        "Dfn", "Mark", "Q", "S", "Time", "U", "Var", "Ins", "Del", "Wbr"})
+        if (documentFactory(name, base)) return true;
+      return false;
+    }
+
     bool methodAttribute(Profile profile, std::string_view name) {
       if (profile != Profile::ladybyte) {
         return false;
@@ -91,6 +102,31 @@ namespace lbx {
     }
 
     void validateLadybyte(const Node& element, const std::set<std::string>& seen) {
+      if (element.inlineMarkup) {
+        const auto is = [&](std::string_view tag) { return documentFactory(element.value, tag); };
+        const auto empty = is("Br") || is("Wbr");
+        for (const auto& child : element.children) {
+          if (child.kind == Kind::comment) continue;
+          if (child.kind == Kind::attribute) {
+            const auto& key = child.value;
+            bool allowed = (is("Abbr") && key == "title") || (is("Data") && key == "value")
+              || ((is("Time") || is("Ins") || is("Del")) && key == "datetime")
+              || ((is("Q") || is("Ins") || is("Del")) && key == "cite")
+              || ((is("Bdi") || is("Bdo")) && key == "dir");
+            if (!allowed || child.children.front().kind == Kind::boolean)
+              throw Diagnostic{child.range, "Unsupported inline attribute", "LBX1004"};
+            if (key == "dir" && child.children.front().kind == Kind::string) {
+              const auto& value = child.children.front().value;
+              if (value != "ltr" && value != "rtl" && !(is("Bdi") && value == "auto"))
+                throw Diagnostic{child.range, "Invalid inline direction", "LBX1004"};
+            }
+          } else if (empty || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
+            throw Diagnostic{child.range, "Expected inline text, expression or formatting; Br and Wbr are empty", "LBX1004"};
+        }
+        if (is("Bdo") && !seen.contains("dir"))
+          throw Diagnostic{element.range, "Bdo requires dir=ltr or dir=rtl", "LBX1004"};
+        return;
+      }
       for (const auto& child : element.children) {
         if (!scopedStyleChild(element, child)) continue;
         // Inline styles are attached to a tangible component root. No dynamic
@@ -98,11 +134,11 @@ namespace lbx {
         if (!scopedVisualRoot(element.value) || std::ranges::any_of(child.children, [](const auto& item) { return item.kind != Kind::text; }))
           throw Diagnostic{child.range, "Scoped Style requires a component root and literal CSS text", "LBX1004"};
       }
-      if (documentText(element.value) || documentVoid(element.value)) {
+      if (richTextRoot(element.value) || documentVoid(element.value)) {
         for (auto& child : element.children) {
           if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
-          if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression))
-            throw Diagnostic{child.range, "Expected plain text; rich inline flow is not implemented", "LBX1004"};
+          if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
+            throw Diagnostic{child.range, "Expected text or supported inline formatting; links and widgets are not inline text", "LBX1004"};
         }
       }
       if (documentFactory(element.value, "Window")) {
@@ -193,6 +229,35 @@ namespace lbx {
       }
     }
 
+    void Generator::richChild(const Node& child) {
+      if (!child.inlineMarkup) {
+        emit(child);
+        return;
+      }
+      auto base = std::string_view(child.value);
+      if (auto colon = base.rfind(':'); colon != base.npos) base.remove_prefix(colon + 1);
+      write("::ladybyte::core::RichText::mark(::ladybyte::core::InlineTag::");
+      write(base);
+      write(", ::ladybyte::core::RichText::join(");
+      bool comma = false;
+      for (const auto& item : child.children) {
+        if (item.kind == Kind::comment || item.kind == Kind::attribute) continue;
+        if (comma) write(", ");
+        comma = true;
+        richChild(item);
+      }
+      write("), {");
+      comma = false;
+      for (const auto& item : child.children) {
+        if (item.kind != Kind::attribute) continue;
+        if (comma) write(", ");
+        comma = true;
+        write("{\""); write(item.value); write("\", ::std::string(");
+        emit(item.children.front()); write(")}");
+      }
+      write("})");
+    }
+
     void Generator::element(const Node& n, bool menuChild) {
       const auto& name = n.value;
       // Only the Ladybyte profile recognizes widget names.
@@ -244,9 +309,12 @@ namespace lbx {
           props.push_back(&item);
         }
       }
+      const bool rich = richTextRoot(name) && std::ranges::any_of(children, [](const auto* child) {
+        return child->inlineMarkup;
+      });
       // Builder setters return rvalue references. Materialize the final value
       // before it can escape into a reference or decltype(auto) return.
-      if (!methods.empty()) {
+      if (!methods.empty() || rich) {
         write("auto(");
       }
       if (base == "Separator" && !menuChild) {
@@ -271,7 +339,10 @@ namespace lbx {
         emit(*title);
       }
       properties(n, props, comma);
-      if ((leaf || (metadata && (base == "Title" || base == "Style"))) && children.size() > 1) {
+      if (rich) {
+        // Rich text uses a single description and its inline text tree,
+        // never a list of child widget descriptions.
+      } else if ((leaf || (metadata && (base == "Title" || base == "Style"))) && children.size() > 1) {
         separator();
         write("::std::string{}");
         for (auto child : children) {
@@ -295,6 +366,16 @@ namespace lbx {
         }
       }
       write(")");
+      if (rich) {
+        write(".richText(::ladybyte::core::RichText::join(");
+        bool first = true;
+        for (auto child : children) {
+          if (!first) write(", ");
+          first = false;
+          richChild(*child);
+        }
+        write("))");
+      }
       for (auto attr : methods) {
         locate(attr->range.begin.line);
         auto method = attr->value;
@@ -333,7 +414,7 @@ namespace lbx {
         }
         write(")");
       }
-      if (!methods.empty()) {
+      if (!methods.empty() || rich) {
         write(")");
       }
       if (boundary) {

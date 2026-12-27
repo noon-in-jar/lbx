@@ -88,3 +88,19 @@ segments project by relative byte offset. Length-changing transforms such as
 an entity, escape or method rename return the whole corresponding span.
 Queries return intersections in output order. A generated point with no
 origin returns an empty optional. Queries currently scan segments linearly.
+
+
+### Ladybyte contextual inline text
+
+In the Ladybyte profile, Label and semantic text blocks (H1–H6, P, Pre,
+Blockquote) recognize nested phrasing tags in context. For example
+`<P>Hello <Strong>world <Em>again</Em></Strong>!</P>` lowers to a single
+`P().richText(RichText::join(...))` builder, preserving whitespace at
+inline boundaries. The markup grammar and Core profile are unchanged.
+Supported inline names are Strong, Em, B, I, Code, Kbd, Samp, Small, Sub,
+Sup, Span, Br, Abbr, Bdi, Bdo, Cite, Data, Dfn, Mark, Q, S, Time, U, Var,
+Ins, Del and Wbr. Abbr accepts title, Data value, Time/Ins/Del datetime,
+Q/Ins/Del cite, and Bdi/Bdo dir. Bdo requires ltr or rtl. Br and Wbr are
+empty. Inline widgets and unsupported attributes produce diagnostics.
+This requires the matching Ladybyte RichText API; Link activation and Ruby
+annotation layout are not included in this compiler slice.
