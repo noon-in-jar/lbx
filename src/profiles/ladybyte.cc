@@ -119,7 +119,7 @@ namespace lbx {
       for (std::string_view base : {"Panel", "Toolbar", "Label", "Button", "CheckBox",
         "RadioButton", "Switch", "TextInput", "TextArea", "Image", "Canvas",
         "Slider", "ProgressBar", "SpinBox", "ComboBox", "Select", "ScrollBar",
-        "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
+        "ColorPicker", "DatePicker", "FocusScope", "Portal", "Popup", "Popover", "Dialog", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
         "Section", "Search", "Figure", "Figcaption", "Window", "Body",
         "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td", "Details", "Summary"})
@@ -490,7 +490,7 @@ namespace lbx {
       const bool semantic = listMenu || semanticContainer(name, base);
       const bool metadata = metadataElement(name) || choiceMetadata(name);
       bool builtin = metadata || semantic || documentVoid(name) || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
-        || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
+        || base == "Portal" || base == "Popup" || base == "Popover" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
         || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
         || base == "Canvas" || base == "Slider" || base == "SpinBox" || base == "ComboBox"
