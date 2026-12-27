@@ -78,3 +78,9 @@ The Ladybyte profile recognizes Details and Summary (text-only first child)
 and lowers `open`, `bind:open` and `onToggle` to the shared retained
 disclosure model. The remainder of the Details children stay mounted while
 closed. No application-authored JavaScript is needed.
+
+### Floating overlays
+
+`Popover` is an alias for the existing Popup builder and is recognized as
+a Ladybyte widget with scoped CSS and `bind:open`; Dialog and Portal keep
+their existing C++ builder contracts.

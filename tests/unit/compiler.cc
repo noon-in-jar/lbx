@@ -424,3 +424,8 @@ TEST_CASE("Ladybyte details and summary compile semantic disclosure bindings") {
   CHECK_THROWS_AS(parse("return <Panel><Summary>Bad</Summary></Panel>;",false,Profile::ladybyte),Diagnostic);
   CHECK_THROWS_AS(parse("return <Details><P/><Summary>Late</Summary></Details>;",false,Profile::ladybyte),Diagnostic);
 }
+
+TEST_CASE("Ladybyte recognizes Popover scoped styles and existing open binding") {
+  auto code=generate(parse("return <Popover bind:open={open}><Style>Popover {padding:4px}</Style><Label>Content</Label></Popover>;",false,Profile::ladybyte));
+  CHECK(code.contains("Popover("));CHECK(code.contains(".bindOpen("));CHECK(code.contains("withStyles("));
+}
