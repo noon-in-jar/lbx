@@ -405,3 +405,15 @@ TEST_CASE("Ladybyte contextual select choices and datalist lower as values") {
   CHECK_THROWS_AS(parse("return <Select items={items}><Option/></Select>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <TextArea><Datalist/></TextArea>;", false, Profile::ladybyte), Diagnostic);
 }
+
+TEST_CASE("Ladybyte validates semantic table content and lowers span and scope") {
+  auto code=generate(parse("return <Table><Caption>Words</Caption><Colgroup><Col span='2'/></Colgroup><Thead><Tr><Th scope='col' colspan='2'>Head</Th></Tr></Thead><Tbody><Tr><Td>Word</Td><Td>Value</Td></Tr></Tbody><Tfoot><Tr><Td colspan={2}>End</Td></Tr></Tfoot></Table>;",false,Profile::ladybyte));
+  CHECK(code.contains("Table(")); CHECK(code.contains("Colgroup("));
+  CHECK(code.contains(".columnSpan(2)")); CHECK(code.contains(".headerScope(\"col\")"));
+  CHECK_THROWS_AS(parse("return <Panel><Td/></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tbody/><Caption/></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr/><Tbody/></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Thead><Td/></Thead></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr><Td colspan='0'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr><Td rowspan='2'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
+}

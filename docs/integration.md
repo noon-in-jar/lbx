@@ -62,3 +62,12 @@ The existing `items` attribute remains available for a plain vector of labels;
 do not mix it with literal Option/Optgroup children. Option accepts text and
 value/disabled attributes; Optgroup accepts Option children and label/disabled
 attributes. Datalist accepts Option children and must belong to TextInput.
+
+### Semantic tables
+
+The Ladybyte profile recognizes Table, Caption, Colgroup, Col, Thead, Tbody,
+Tfoot, Tr, Th and Td. Literal child nesting and group order are checked;
+dynamic children are validated by the UI model. Cell `colspan` and column
+`span` map to `columnSpan` (1–1000), and header `scope` maps to
+`headerScope`. These are native C++ properties, not browser script.
+Rowspan is not part of the current native fixed-track contract.

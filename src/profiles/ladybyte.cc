@@ -122,7 +122,7 @@ namespace lbx {
         "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
         "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter"})
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td"})
         if (documentFactory(name, base)) return true;
       return documentText(name) || documentVoid(name);
     }
@@ -271,6 +271,56 @@ namespace lbx {
             throw Diagnostic{child.range, "Invalid semantic list member", "LBX1004"};
         }
       }
+      const auto tableTag = [&](std::string_view name, std::string_view tag) { return documentFactory(name,tag); };
+      const auto tableMember = [&](std::string_view name) {
+        for(auto tag : {"Caption","Colgroup","Col","Thead","Tbody","Tfoot","Tr","Th","Td"})
+          if(tableTag(name,tag)) return true;
+        return false;
+      };
+      if (is("Td") || is("Th") || is("Col") || is("Colgroup")) {
+        for (const auto& attr : element.children) {
+          if (attr.kind != Kind::attribute) continue;
+          if (attr.value == "rowspan") throw Diagnostic{attr.range,"Table rowspan is not supported by the native fixed-track model","LBX1004"};
+          const bool span = (attr.value == "colspan" && (is("Td")||is("Th"))) ||
+            (attr.value=="span" && (is("Col")||is("Colgroup")));
+          if (span && attr.children.front().kind != Kind::expression) {
+            const auto& value=attr.children.front().value;
+            if (value.empty() || value.size()>4 || !std::ranges::all_of(value,[](char c){return c>='0'&&c<='9';}))
+              throw Diagnostic{attr.range,"Table span must be an integer from 1 to 1000","LBX1004"};
+            int n=0; for(char c:value) n=n*10+c-'0';
+            if(n<1||n>1000) throw Diagnostic{attr.range,"Table span must be an integer from 1 to 1000","LBX1004"};
+          }
+        }
+      }
+      const bool section=is("Thead")||is("Tbody")||is("Tfoot");
+      const bool restricted=is("Table")||is("Colgroup")||is("Col")||section||is("Tr");
+      int phase=0; bool caption=false,head=false,foot=false,direct=false,body=false;
+      for(const auto& child:element.children) {
+        if(child.kind==Kind::attribute||child.kind==Kind::comment||scopedStyleChild(element,child)) continue;
+        if(child.kind==Kind::expression||child.kind==Kind::fragment) {
+          if(is("Col")) throw Diagnostic{child.range,"Col cannot contain children","LBX1004"};
+          continue;
+        }
+        if(child.kind==Kind::text && restricted)
+          throw Diagnostic{child.range,"Table content requires semantic children","LBX1004"};
+        if(child.kind!=Kind::element) continue;
+        const auto c=[&](std::string_view tag){return tableTag(child.value,tag);};
+        bool valid=true;
+        if(is("Table")) {
+          if(c("Caption")) {valid=!caption&&phase==0;caption=true;}
+          else if(c("Colgroup")) {valid=phase<=1;phase=1;}
+          else if(c("Thead")) {valid=!head&&phase<=2;head=true;phase=2;}
+          else if(c("Tbody")) {valid=!direct&&phase<=3;body=true;phase=3;}
+          else if(c("Tr")) {valid=!body&&phase<=3;direct=true;phase=3;}
+          else if(c("Tfoot")) {valid=!foot;foot=true;phase=4;}
+          else valid=!scopedVisualRoot(child.value)&&!tableMember(child.value);
+        } else if(is("Colgroup")) valid=c("Col")||(!scopedVisualRoot(child.value)&&!tableMember(child.value));
+        else if(is("Col")) valid=false;
+        else if(section) valid=c("Tr")||(!scopedVisualRoot(child.value)&&!tableMember(child.value));
+        else if(is("Tr")) valid=c("Th")||c("Td")||(!scopedVisualRoot(child.value)&&!tableMember(child.value));
+        else if(tableMember(child.value)) valid=false;
+        if(!valid) throw Diagnostic{child.range,"Invalid table parent, child or order","LBX1004"};
+      }
       if (is("Form")) {
         const auto nested = [&](auto&& recurse, const Node& n) -> bool {
           for (const auto& child : n.children)
@@ -318,10 +368,10 @@ namespace lbx {
     // Match only the unqualified or framework-qualified factory name.
     // Other namespaces may have their own Header, Main, Section, etc.
     bool semanticContainer(std::string_view name, std::string_view base) {
-      static constexpr std::array<std::string_view, 25> names{
+      static constexpr std::array<std::string_view, 35> names{
         "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
         "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset"
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td"
       };
       constexpr auto qualified = api.substr(2);
       return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
@@ -535,6 +585,9 @@ namespace lbx {
         locate(attr->range.begin.line);
         auto method = attr->value;
         if (method == "for" && documentFactory(name, "Label")) method = "labelFor";
+        if ((method == "colspan" && (documentFactory(name,"Th")||documentFactory(name,"Td"))) ||
+            (method == "span" && (documentFactory(name,"Col")||documentFactory(name,"Colgroup")))) method="columnSpan";
+        if (method=="scope" && documentFactory(name,"Th")) method="headerScope";
         if (method == "name" && (base == "TextInput" || base == "TextArea" || base == "CheckBox" || base == "RadioButton" || base == "Switch" || base == "Slider" || base == "SpinBox" || base == "Select" || base == "ComboBox")) method = "formName";
         if (method == "class") {
           method = "classes";
@@ -566,7 +619,10 @@ namespace lbx {
         write(".");
         attribute(*attr, method);
         write("(");
-        if (method != "expand" || attr->children.front().kind != Kind::boolean) {
+        if (method == "columnSpan" && attr->children.front().kind == Kind::string) {
+          int span=0; for (char c:attr->children.front().value) span=span*10+c-'0';
+          write(std::to_string(span));
+        } else if (method != "expand" || attr->children.front().kind != Kind::boolean) {
           emit(*attr);
         }
         write(")");
