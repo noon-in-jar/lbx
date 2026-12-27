@@ -178,3 +178,45 @@ TEST_CASE("Mismatches include a related range and a local fix") {
   CHECK(d.fix->replacement == "</A>");
   CHECK(d.json("a\".lbx").contains("\"range\":[10,14]"));
 }
+
+
+TEST_CASE("Ladybyte semantic containers lower to builders without changing the core") {
+  for (const std::string tag : {"Div", "Span", "Address", "Article", "Aside", "Footer",
+         "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"}) {
+    INFO(tag);
+    const auto source = "return <" + tag + " id='node' class='semantic' css='padding:2px'"
+      " bind:visible={shown} key={1}>Text<Label/></" + tag + ">;";
+    const auto out = generate(parse(source, false, Profile::ladybyte));
+    CHECK(out.contains(tag + "(::ladybyte::ui::declarative::Label(\"Text\"), Label())"));
+    CHECK(out.contains(".id(\"node\").classes(\"semantic\").css(\"padding:2px\")"));
+    CHECK(out.contains(".bindVisible((shown)).key((1))"));
+    CHECK_FALSE(out.contains(tag + "Props"));
+    const auto core = generate(parse("return <" + tag + " id='node'>Text</" + tag + ">;"));
+    CHECK(core.contains(tag + "Props{.id = \"node\"}"));
+    for (auto prefix : {"::ladybyte::ui::declarative::", "ladybyte::ui::declarative::"}) {
+      const auto q = std::string(prefix) + tag;
+      CHECK(generate(parse("return <" + q + " id='node'/>;", false, Profile::ladybyte))
+        == "return auto(" + q + "().id(\"node\"));");
+    }
+    const auto custom = generate(parse("return <sample::" + tag + " id='node'>Text</sample::"
+      + tag + ">;", false, Profile::ladybyte));
+    CHECK(custom.contains("sample::" + tag + "Props{.id = \"node\"}"));
+    CHECK_FALSE(custom.contains("declarative::Label"));
+  }
+}
+
+TEST_CASE("Ladybyte semantic tags stay inside the component scope; custom names do not") {
+  const auto source = R"(auto view() {
+@style scoped "app://local.css";
+return <Main id="page"><Section class="card"><Span>Text</Span>
+  <sample::Section title="Custom"/>
+</Section></Main>;
+})";
+  const auto out = generate(parse(source, false, Profile::ladybyte));
+  CHECK(out.contains("withStyles(auto(Main(auto(Section(Span(::ladybyte::ui::declarative::Label(\"Text\"))"));
+  CHECK(out.contains("withStyles(sample::Section(sample::SectionProps{.title = \"Custom\"}), {}, {})"));
+  CHECK_FALSE(out.contains("withStyles(auto(Section("));
+  CHECK_FALSE(out.contains("withStyles(Span("));
+  CHECK_THROWS_AS(parse("return <Main visible bind:visible={shown}/>;", false, Profile::ladybyte),
+    Diagnostic);
+}

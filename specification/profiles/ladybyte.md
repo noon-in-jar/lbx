@@ -17,8 +17,14 @@ See the [Ladybyte manual](https://github.com/noon-in-jar/ladybyte/blob/main/docs
 Select `ladybyte` explicitly for the CLI and canonical CMake helper.
 The component rules use the final name segment. The selection controls
 `Select`, `ColorPicker` and `DatePicker` use built-in behavior only when
-unqualified or in `ladybyte::ui::declarative`. Other custom components use
-ordinary property aggregates. `key`, event attributes and supported bindings
+unqualified or in `ladybyte::ui::declarative`. The semantic containers `Div`, `Span`, `Address`, `Article`,
+`Aside`, `Footer`, `Header`, `Hgroup`, `Main`, `Nav`, `Section`,
+`Search`, `Figure`, and `Figcaption` likewise use builder lowering only
+when unqualified or exactly framework-qualified. Their text children
+become Labels; these built-ins do not introduce implicit scoped-style
+boundaries. Qualify an application component with its own namespace to
+retain the property-aggregate behavior if its name overlaps this list.
+Other custom components use ordinary property aggregates. `key`, event attributes and supported bindings
 become method calls. Explicit `props` may accompany these methods.
 
 - `on:EventType` becomes a templated event registration. Bindings support

@@ -2,6 +2,9 @@
 #include "frontend/scanner.h"
 #include "rules.h"
 
+#include <algorithm>
+#include <array>
+
 namespace lbx {
   Node Scanner::styleDeclaration(bool restricted, int depth) {
     auto token = pos;
@@ -70,6 +73,19 @@ namespace lbx {
 
     constexpr std::string_view api = "::ladybyte::ui::declarative::";
 
+    // Match only the unqualified or framework-qualified factory name.
+    // Other namespaces may have their own Header, Main, Section, etc.
+    bool semanticContainer(std::string_view name, std::string_view base) {
+      static constexpr std::array<std::string_view, 14> names{
+        "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
+        "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"
+      };
+      constexpr auto qualified = api.substr(2);
+      return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
+        || (name.starts_with(qualified) && name.substr(qualified.size()) == base))
+        && std::ranges::find(names, base) != names.end();
+    }
+
     void Generator::ladybyteElement(const Node& n, bool menuChild) {
       if (n.globals.empty() && n.scoped.empty()) {
         element(n, menuChild);
@@ -107,7 +123,8 @@ namespace lbx {
       bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
-      bool builtin = fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+      const bool semantic = semanticContainer(name, base);
+      bool builtin = semantic || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
         || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
@@ -178,7 +195,7 @@ namespace lbx {
         for (auto child : children) {
           separator();
           bool label = child->kind == Kind::text
-            && (fragment || base == "Panel" || base == "FocusScope" || base == "Toolbar");
+            && (semantic || fragment || base == "Panel" || base == "FocusScope" || base == "Toolbar");
           if (label) {
             write(api);
             write("Label(");
