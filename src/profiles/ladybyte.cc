@@ -52,7 +52,7 @@ namespace lbx {
         || (name.starts_with(qualified) && name.substr(qualified.size()) == base);
     }
     bool documentText(std::string_view name) {
-      for (std::string_view n : {"H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote"})
+      for (std::string_view n : {"H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Legend", "Output"})
         if (documentFactory(name, n)) return true;
       return false;
     }
@@ -117,7 +117,7 @@ namespace lbx {
         "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
         "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"})
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter"})
         if (documentFactory(name, base)) return true;
       return documentText(name) || documentVoid(name);
     }
@@ -231,6 +231,23 @@ namespace lbx {
             throw Diagnostic{child.range, "Invalid semantic list member", "LBX1004"};
         }
       }
+      if (is("Form")) {
+        const auto nested = [&](auto&& recurse, const Node& n) -> bool {
+          for (const auto& child : n.children)
+            if (child.kind == Kind::element && (documentFactory(child.value, "Form") || recurse(recurse,child))) return true;
+          return false;
+        };
+        if (nested(nested,element)) throw Diagnostic{element.range, "Forms cannot nest", "LBX1004"};
+      }
+      if (is("Fieldset")) {
+        bool first = true;
+        for (const auto& child : element.children) {
+          if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
+          if (!first && child.kind == Kind::element && documentFactory(child.value, "Legend"))
+            throw Diagnostic{child.range, "Legend must be the first child of Fieldset", "LBX1004"};
+          first = false;
+        }
+      }
       if (documentFactory(element.value, "Window")) {
         bool body = false;
         for (const auto& child : element.children) {
@@ -261,10 +278,10 @@ namespace lbx {
     // Match only the unqualified or framework-qualified factory name.
     // Other namespaces may have their own Header, Main, Section, etc.
     bool semanticContainer(std::string_view name, std::string_view base) {
-      static constexpr std::array<std::string_view, 23> names{
+      static constexpr std::array<std::string_view, 25> names{
         "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
         "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body",
-        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset"
       };
       constexpr auto qualified = api.substr(2);
       return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
@@ -375,7 +392,7 @@ namespace lbx {
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
         || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
         || base == "Canvas" || base == "Slider" || base == "SpinBox" || base == "ComboBox"
-        || selection || base == "ProgressBar";
+        || selection || base == "ProgressBar" || documentFactory(name, "Meter");
       // A nested factory can return an unstyled description. Mark its root
       // so selectors in the caller cannot reach the factory's internals.
       bool boundary = inScope && !builtin && !std::ranges::any_of(n.children, [&](const auto& child) {
@@ -477,6 +494,8 @@ namespace lbx {
       for (auto attr : methods) {
         locate(attr->range.begin.line);
         auto method = attr->value;
+        if (method == "for" && documentFactory(name, "Label")) method = "labelFor";
+        if (method == "name" && (base == "TextInput" || base == "TextArea" || base == "CheckBox" || base == "RadioButton" || base == "Switch" || base == "Slider" || base == "SpinBox" || base == "Select" || base == "ComboBox")) method = "formName";
         if (method == "class") {
           method = "classes";
         }

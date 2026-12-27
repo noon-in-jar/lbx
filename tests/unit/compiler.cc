@@ -379,3 +379,15 @@ TEST_CASE("Ladybyte semantic lists lower without interfering with command menus"
   CHECK_THROWS_AS(parse("return <Ol>Bare text</Ol>;", false, Profile::ladybyte), Diagnostic);
   CHECK(generate(parse("return <Ul id='custom'><Li/></Ul>;")).contains("UlProps"));
 }
+
+TEST_CASE("Ladybyte form composition uses existing label and control builders") {
+  auto code = generate(parse("return <Form><Fieldset><Legend>Account</Legend><Label for='user'>Username</Label><TextInput id='user' name='username'/><Output>OK</Output></Fieldset><Meter value={0.5}/><Button role={ButtonRole::Submit}>Go</Button></Form>;", false, Profile::ladybyte));
+  CHECK(code.contains("Form(Fieldset(Legend("));
+  CHECK(code.contains(".labelFor("));
+  CHECK(code.contains(".formName("));
+  CHECK(code.contains("Output("));
+  CHECK(code.contains("Meter()"));
+  CHECK(code.contains(".role("));
+  CHECK_THROWS_AS(parse("return <Form><Panel><Form/></Panel></Form>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Fieldset><TextInput/><Legend>Late</Legend></Fieldset>;", false, Profile::ladybyte), Diagnostic);
+}
