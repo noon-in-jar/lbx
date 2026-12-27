@@ -619,7 +619,7 @@ namespace lbx {
         write(".");
         attribute(*attr, method);
         write("(");
-        if (method == "columnSpan" && attr->children.front().kind == Kind::string) {
+        if (method == "columnSpan" && (attr->value == "span" || attr->value == "colspan") && attr->children.front().kind == Kind::string) {
           int span=0; for (char c:attr->children.front().value) span=span*10+c-'0';
           write(std::to_string(span));
         } else if (method != "expand" || attr->children.front().kind != Kind::boolean) {
