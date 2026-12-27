@@ -342,3 +342,23 @@ TEST_CASE("Ladybyte inline anchors preserve href and reject nested links") {
   }
   CHECK(generate(parse("return <A href='x'>element</A>;")).contains("A("));
 }
+
+TEST_CASE("Ladybyte inline CSS attributes lower to retained inline metadata") {
+  const auto code = generate(parse("return <P><Strong id='word' class='vocab'><Span style={css}>A</Span></Strong></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::Strong"));
+  CHECK(code.contains("InlineTag::Span"));
+  CHECK(code.contains("{\"id\", ::std::string(\"word\")}"));
+  CHECK(code.contains("{\"class\", ::std::string(\"vocab\")}"));
+  CHECK(code.contains("{\"style\", ::std::string((css))}"));
+  CHECK_FALSE(code.contains(".id("));
+  CHECK_FALSE(code.contains(".css("));
+  CHECK_THROWS_AS(parse("return <P><Span style>A</Span></P>;", false, Profile::ladybyte), Diagnostic);
+}
+
+TEST_CASE("Styled inline links can contain styled Ruby annotations") {
+  const auto code = generate(parse("return <P><A href='word' class='term' style='--ink:red'><Ruby id='vocab'>漢<Rt style='color:var(--ink)'>かん</Rt></Ruby></A></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::A"));
+  CHECK(code.contains("InlineTag::Ruby"));
+  CHECK(code.contains("InlineTag::Rt"));
+  CHECK(code.contains("color:var(--ink)"));
+}

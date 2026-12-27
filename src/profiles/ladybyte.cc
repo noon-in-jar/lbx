@@ -109,7 +109,7 @@ namespace lbx {
           if (child.kind == Kind::comment) continue;
           if (child.kind == Kind::attribute) {
             const auto& key = child.value;
-            bool allowed = (is("A") && key == "href") || (is("Abbr") && key == "title") || (is("Data") && key == "value")
+            bool allowed = key == "class" || key == "id" || key == "style" || (is("A") && key == "href") || (is("Abbr") && key == "title") || (is("Data") && key == "value")
               || ((is("Time") || is("Ins") || is("Del")) && key == "datetime")
               || ((is("Q") || is("Ins") || is("Del")) && key == "cite")
               || ((is("Bdi") || is("Bdo")) && key == "dir");
