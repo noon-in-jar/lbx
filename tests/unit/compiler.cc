@@ -429,3 +429,14 @@ TEST_CASE("Ladybyte recognizes Popover scoped styles and existing open binding")
   auto code=generate(parse("return <Popover bind:open={open}><Style>Popover {padding:4px}</Style><Label>Content</Label></Popover>;",false,Profile::ladybyte));
   CHECK(code.contains("Popover("));CHECK(code.contains(".bindOpen("));CHECK(code.contains("withStyles("));
 }
+
+TEST_CASE("Ladybyte Picture and Source lower to responsive image builders") {
+  const auto code=generate(parse("return <Picture src='app://fallback.png' alt='Cover'><Source media='(min-width: 700px)' srcset='app://wide.png 1x, app://wide2.png 2x'/></Picture>;",false,Profile::ladybyte));
+  CHECK(code.contains("Picture(auto(Source().media("));
+  CHECK(code.contains(".srcset("));
+  CHECK(code.contains(".src("));
+  CHECK_THROWS_AS(parse("return <Panel><Source srcset='app://a.png'/></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Source/></Picture>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Source srcset='app://a.png'>oops</Source></Picture>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Button>Bad</Button></Picture>;",false,Profile::ladybyte),Diagnostic);
+}

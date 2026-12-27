@@ -117,7 +117,7 @@ namespace lbx {
       // Style belongs to the actual returned UI root, not to an opaque
       // custom factory invocation (which may already establish its scope).
       for (std::string_view base : {"Panel", "Toolbar", "Label", "Button", "CheckBox",
-        "RadioButton", "Switch", "TextInput", "TextArea", "Image", "Canvas",
+        "RadioButton", "Switch", "TextInput", "TextArea", "Image", "Picture", "Canvas",
         "Slider", "ProgressBar", "SpinBox", "ComboBox", "Select", "ScrollBar",
         "FileInput", "ColorPicker", "DatePicker", "FocusScope", "Portal", "Popup", "Popover", "Dialog", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
@@ -221,6 +221,29 @@ namespace lbx {
         }
       }
       auto is = [&](std::string_view tag) { return documentFactory(element.value, tag); };
+      if (is("Source")) {
+        if(!seen.contains("srcset") && !seen.contains("source"))
+          throw Diagnostic{element.range,"Source requires srcset","LBX1004"};
+        if(seen.contains("srcset") && seen.contains("source"))
+          throw Diagnostic{element.range,"Supply srcset or source, not both","LBX1004"};
+        for(const auto& child:element.children) {
+          if(child.kind==Kind::comment)continue;
+          if(child.kind!=Kind::attribute || (child.value!="srcset"&&child.value!="source"&&child.value!="media"&&child.value!="sizes"&&child.value!="type") || child.children.front().kind==Kind::boolean)
+            throw Diagnostic{child.range,"Source accepts only srcset, media, sizes and type attributes","LBX1004"};
+        }
+      }
+      for(const auto& child:element.children)
+        if(child.kind==Kind::element && documentFactory(child.value,"Source") && !is("Picture"))
+          throw Diagnostic{child.range,"Source requires a Picture parent","LBX1004"};
+      if(is("Picture")) {
+        for(const auto& child:element.children) {
+          if(child.kind==Kind::comment || child.kind==Kind::attribute || scopedStyleChild(element,child))continue;
+          if(seen.contains("sources"))
+            throw Diagnostic{child.range,"Provide Picture sources as attributes or children, not both","LBX1004"};
+          if(child.kind!=Kind::expression && (child.kind!=Kind::element || !documentFactory(child.value,"Source")))
+            throw Diagnostic{child.range,"Picture accepts Source children; use src or source for the fallback image","LBX1004"};
+        }
+      }
       if (choiceMetadata(element.value)) {
         for (const auto& child : element.children) {
           if (child.kind == Kind::comment) continue;
@@ -488,11 +511,11 @@ namespace lbx {
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
       const bool semantic = listMenu || semanticContainer(name, base);
-      const bool metadata = metadataElement(name) || choiceMetadata(name);
+      const bool metadata = metadataElement(name) || choiceMetadata(name) || documentFactory(name,"Source");
       bool builtin = metadata || semantic || documentVoid(name) || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Popover" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
-        || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
+        || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image" || documentFactory(name,"Picture")
         || base == "Canvas" || base == "Slider" || base == "SpinBox" || base == "ComboBox"
         || selection || base == "ProgressBar" || documentFactory(name, "Meter");
       // A nested factory can return an unstyled description. Mark its root
