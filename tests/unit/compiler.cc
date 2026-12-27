@@ -243,3 +243,20 @@ return <Main/>;
   CHECK(generate(parse("return <Meta name='description'/>;"))
     == "return Meta(MetaProps{.name = \"description\"});");
 }
+
+TEST_CASE("Ladybyte Window, Body and text block widgets lower to shared builders") {
+  const auto source = "return <Window id='app'><Body><H1>Hello</H1><P>One {text}</P><Pre text={literal}/><Blockquote>Quote</Blockquote><Br/><Hr/></Body></Window>;";
+  const auto out = generate(parse(source, false, Profile::ladybyte));
+  CHECK(out.contains("Window(Body(H1("));
+  CHECK(out.contains("P(::std::string{}"));
+  CHECK(out.contains(".text((literal))"));
+  CHECK(out.contains("Br(), Hr()"));
+  CHECK_FALSE(out.contains("Props"));
+  CHECK(generate(parse("return <Window id='app'/>;")).contains("WindowProps"));
+  CHECK(generate(parse("return <example::P id='app'/>;", false, Profile::ladybyte)).contains("example::PProps"));
+  CHECK_THROWS_AS(parse("return <Window><P>wrong</P></Window>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Window><Body/><Body/></Window>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <H2 text='one'>two</H2>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Br>text</Br>;", false, Profile::ladybyte), Diagnostic);
+}

@@ -50,3 +50,15 @@ concatenate text children rather than creating labels. Metadata factories
 are not UI descriptions and do not receive runtime stylesheet wrappers.
 Use them through the document-head API in Ladybyte; the core stays
 framework-independent. Custom qualified names retain their own props.
+
+### Window and document text blocks
+
+`Window` is the optional logical root of the current UI Context, not a
+second operating-system window. `Body` is its single direct visual child.
+Head metadata is still passed separately to Context::setHead.
+The profile recognizes Window, Body, H1–H6, P, Pre, Blockquote, Br and Hr
+as built-in Ladybyte factories. Text blocks accept plain text or C++
+string expressions (or text / bind:text), and reject nested element
+markup until shared rich inline text flow is implemented. Br and Hr are
+empty elements. The core profile and application-qualified custom
+factories retain their existing interpretation.

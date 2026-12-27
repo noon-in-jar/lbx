@@ -45,6 +45,21 @@ namespace lbx {
   }
 
   namespace detail {
+    bool documentFactory(std::string_view name, std::string_view base) {
+      constexpr std::string_view api = "::ladybyte::ui::declarative::";
+      constexpr auto qualified = api.substr(2);
+      return name == base || (name.starts_with(api) && name.substr(api.size()) == base)
+        || (name.starts_with(qualified) && name.substr(qualified.size()) == base);
+    }
+    bool documentText(std::string_view name) {
+      for (std::string_view n : {"H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote"})
+        if (documentFactory(name, n)) return true;
+      return false;
+    }
+    bool documentVoid(std::string_view name) {
+      return documentFactory(name, "Br") || documentFactory(name, "Hr");
+    }
+
     bool methodAttribute(Profile profile, std::string_view name) {
       if (profile != Profile::ladybyte) {
         return false;
@@ -55,13 +70,29 @@ namespace lbx {
     }
 
     void validateLadybyte(const Node& element, const std::set<std::string>& seen) {
+      if (documentText(element.value) || documentVoid(element.value)) {
+        for (auto& child : element.children) {
+          if (child.kind == Kind::attribute || child.kind == Kind::comment) continue;
+          if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression))
+            throw Diagnostic{child.range, "Expected plain text; rich inline flow is not implemented", "LBX1004"};
+        }
+      }
+      if (documentFactory(element.value, "Window")) {
+        bool body = false;
+        for (const auto& child : element.children) {
+          if (child.kind == Kind::attribute || child.kind == Kind::comment) continue;
+          if (body || child.kind != Kind::element || !documentFactory(child.value, "Body"))
+            throw Diagnostic{child.range, "Window accepts a single Body child", "LBX1004"};
+          body = true;
+        }
+      }
       for (auto& key : seen) {
         if (key.starts_with("bind:") && seen.contains(key.substr(5))) {
           throw Diagnostic{element.range, "conflicting binding " + key, "LBX1004"};
         }
       }
       if ((element.value == "Label" || element.value == "Button" || element.value == "CheckBox"
-            || element.value == "RadioButton" || element.value == "Switch")
+            || element.value == "RadioButton" || element.value == "Switch" || documentText(element.value))
         && (seen.contains("text") || seen.contains("bind:text"))) {
         for (auto& child : element.children) {
           if (child.kind != Kind::attribute && child.kind != Kind::comment) {
@@ -76,9 +107,9 @@ namespace lbx {
     // Match only the unqualified or framework-qualified factory name.
     // Other namespaces may have their own Header, Main, Section, etc.
     bool semanticContainer(std::string_view name, std::string_view base) {
-      static constexpr std::array<std::string_view, 14> names{
+      static constexpr std::array<std::string_view, 16> names{
         "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
-        "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"
+        "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body"
       };
       constexpr auto qualified = api.substr(2);
       return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
@@ -131,14 +162,14 @@ namespace lbx {
       bool fragment = n.kind == Kind::fragment;
       bool menu = base == "Menu" || base == "MenuItem";
       bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
-        || base == "Switch";
+        || base == "Switch" || documentText(name);
       // A qualified custom component (e.g. sample::ColorPicker) still takes props.
       bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
       const bool semantic = semanticContainer(name, base);
       const bool metadata = metadataElement(name);
-      bool builtin = metadata || semantic || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+      bool builtin = metadata || semantic || documentVoid(name) || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
         || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar" || base == "Separator"
         || base == "TextInput" || base == "TextArea" || base == "ScrollBar" || base == "Image"
