@@ -125,3 +125,17 @@ descriptions dynamically. A standalone `Menu` with list children lowers to
 the existing command-menu factory. Use explicit `ListMenu` for dynamic list children.
 The Core profile does not reinterpret any
 of these names.
+
+
+### Inline links and CSS
+
+Contextual `A` requires a safe `href` (HTTP(S), mailto, relative path or
+fragment); nested links, including links inside Ruby base/reading nodes,
+are rejected. An outer link can wrap Ruby. Use the Ladybyte text block's
+`onLinkActivated` handler for host-mediated navigation. Executable
+or unsupported URL schemes are rejected by the shared runtime.
+
+Supported inline nodes accept literal or expression-valued `class`, `id`
+and `style` attributes. These are retained in the shared RichText tree,
+not emitted as separate mounted widgets. The matching Ladybyte SDK defines
+the portable text-and-paint CSS subset and validation.
