@@ -114,3 +114,14 @@ marks. The Ladybyte profile requires Rt/Rp to be direct Ruby children,
 each Rt to follow base phrasing, and the pair to contain no nested ruby
 or Br/Wbr. Runtime C++ expressions are validated by the owned RichText
 model. Core-profile and standalone custom components are unchanged.
+
+### Ladybyte semantic lists
+
+The Ladybyte profile recognizes `Ul`, `Ol`, `Li`, `Dl`, `Dt`, `Dd` and
+`ListMenu` as semantic containers. Literal list content should be enclosed
+in the member elements. Components and expressions may supply member
+descriptions dynamically. A standalone `Menu` with list children lowers to
+`ListMenu(...)`; a titled or expression-only legacy command menu or a menu under `MenuBar` keeps
+the existing command-menu factory. Use explicit `ListMenu` for dynamic list children.
+The Core profile does not reinterpret any
+of these names.

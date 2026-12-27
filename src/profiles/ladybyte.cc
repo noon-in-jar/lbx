@@ -88,6 +88,26 @@ namespace lbx {
       return !documentFactory(parent.value, "Head") && styleChild(child);
     }
 
+    // A Menu containing literal list items (or an empty Menu) is HTML-style;
+    // expression-only Menus are deliberately kept as legacy factories because
+    // expressions historically supplied titles/items. Use ListMenu for dynamic
+    // list content or when the intended kind is otherwise ambiguous.
+    bool semanticMenu(const Node& n) {
+      if (!documentFactory(n.value, "Menu")) return false;
+      bool directItem = false, expression = false;
+      for (const auto& child : n.children) {
+        if (child.kind == Kind::attribute && child.value == "title") return false;
+        if (child.kind == Kind::element) {
+          if (documentFactory(child.value, "MenuItem") || documentFactory(child.value, "Separator") ||
+              documentFactory(child.value, "Menu")) return false;
+          if (documentFactory(child.value, "Li")) directItem = true;
+        }
+        if (child.kind == Kind::expression || child.kind == Kind::text || child.kind == Kind::fragment)
+          expression = true;
+      }
+      return directItem || !expression;
+    }
+
     bool scopedVisualRoot(std::string_view name) {
       // Style belongs to the actual returned UI root, not to an opaque
       // custom factory invocation (which may already establish its scope).
@@ -96,7 +116,8 @@ namespace lbx {
         "Slider", "ProgressBar", "SpinBox", "ComboBox", "Select", "ScrollBar",
         "ColorPicker", "DatePicker", "FocusScope", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
-        "Section", "Search", "Figure", "Figcaption", "Window", "Body"})
+        "Section", "Search", "Figure", "Figcaption", "Window", "Body",
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"})
         if (documentFactory(name, base)) return true;
       return documentText(name) || documentVoid(name);
     }
@@ -182,7 +203,7 @@ namespace lbx {
         if (!scopedStyleChild(element, child)) continue;
         // Inline styles are attached to a tangible component root. No dynamic
         // expressions or attributes; use the existing Head form for those.
-        if (!scopedVisualRoot(element.value) || std::ranges::any_of(child.children, [](const auto& item) { return item.kind != Kind::text; }))
+        if ((!scopedVisualRoot(element.value) && !semanticMenu(element)) || std::ranges::any_of(child.children, [](const auto& item) { return item.kind != Kind::text; }))
           throw Diagnostic{child.range, "Scoped Style requires a component root and literal CSS text", "LBX1004"};
       }
       if (richTextRoot(element.value) || documentVoid(element.value)) {
@@ -192,6 +213,22 @@ namespace lbx {
             throw Diagnostic{child.range, "Rt and Rp are direct children of Ruby", "LBX1004"};
           if (documentVoid(element.value) || (child.kind != Kind::text && child.kind != Kind::expression && !child.inlineMarkup))
             throw Diagnostic{child.range, "Expected text or supported inline formatting; widgets are not inline text", "LBX1004"};
+        }
+      }
+      auto is = [&](std::string_view tag) { return documentFactory(element.value, tag); };
+      if (is("Ul") || is("Ol") || is("ListMenu") || is("Dl") || semanticMenu(element)) {
+        for (const auto& child : element.children) {
+          if (child.kind == Kind::attribute || child.kind == Kind::comment || scopedStyleChild(element, child)) continue;
+          if (child.kind == Kind::expression || child.kind == Kind::fragment) continue;
+          if (child.kind == Kind::text)
+            throw Diagnostic{child.range, "List content must be wrapped in list members", "LBX1004"};
+          // An expression or an opaque application component may return a member;
+          // validate it during retained-tree placement, not by inspecting its name.
+          bool allowed = is("Dl")
+            ? (documentFactory(child.value, "Dt") || documentFactory(child.value, "Dd"))
+            : documentFactory(child.value, "Li");
+          if (!allowed && (scopedVisualRoot(child.value) || semanticMenu(child)))
+            throw Diagnostic{child.range, "Invalid semantic list member", "LBX1004"};
         }
       }
       if (documentFactory(element.value, "Window")) {
@@ -224,9 +261,10 @@ namespace lbx {
     // Match only the unqualified or framework-qualified factory name.
     // Other namespaces may have their own Header, Main, Section, etc.
     bool semanticContainer(std::string_view name, std::string_view base) {
-      static constexpr std::array<std::string_view, 16> names{
+      static constexpr std::array<std::string_view, 23> names{
         "Div", "Span", "Address", "Article", "Aside", "Footer", "Header",
-        "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body"
+        "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body",
+        "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"
       };
       constexpr auto qualified = api.substr(2);
       return (name == base || (name.starts_with(api) && name.substr(api.size()) == base)
@@ -319,14 +357,18 @@ namespace lbx {
         base.remove_prefix(colon + 1);
       }
       bool fragment = n.kind == Kind::fragment;
-      bool menu = base == "Menu" || base == "MenuItem";
+      // Preserve title-bearing command menus and every MenuBar child.
+      // An unqualified/frame-qualified standalone Menu with list children
+      // is the HTML-style list. Explicit ListMenu is unambiguous in C++.
+      const bool listMenu = !menuChild && semanticMenu(n);
+      bool menu = !listMenu && (base == "Menu" || base == "MenuItem");
       bool leaf = base == "Button" || base == "Label" || base == "CheckBox" || base == "RadioButton"
         || base == "Switch" || documentText(name);
       // A qualified custom component (e.g. sample::ColorPicker) still takes props.
       bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
         && (name == base || name.starts_with("ladybyte::ui::declarative::")
           || name.starts_with(api));
-      const bool semantic = semanticContainer(name, base);
+      const bool semantic = listMenu || semanticContainer(name, base);
       const bool metadata = metadataElement(name);
       bool builtin = metadata || semantic || documentVoid(name) || fragment || menu || leaf || base == "Panel" || base == "FocusScope"
         || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
@@ -373,6 +415,9 @@ namespace lbx {
       if (base == "Separator" && !menuChild) {
         write(api);
         write("Element<::ladybyte::ui::Separator>");
+      } else if (listMenu) {
+        write(api);
+        write("ListMenu");
       } else if (fragment) {
         write(api);
         write("Fragment");
@@ -412,7 +457,7 @@ namespace lbx {
             write(api);
             write("Label(");
           }
-          emit(*child, base == "Menu");
+          emit(*child, !listMenu && (base == "Menu" || base == "MenuBar"));
           if (label) {
             write(")");
           }

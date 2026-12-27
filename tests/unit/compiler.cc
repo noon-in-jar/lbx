@@ -362,3 +362,20 @@ TEST_CASE("Styled inline links can contain styled Ruby annotations") {
   CHECK(code.contains("InlineTag::Rt"));
   CHECK(code.contains("color:var(--ink)"));
 }
+
+TEST_CASE("Ladybyte semantic lists lower without interfering with command menus") {
+  auto code = generate(parse("return <Main><Ol><Li>First</Li><Li><Ul><Li>Nested</Li></Ul></Li></Ol><Menu id='list'><Li>Action</Li></Menu><Dl><Dt>Term</Dt><Dd>Value</Dd></Dl></Main>;", false, Profile::ladybyte));
+  CHECK(code.contains("Ol(Li("));
+  CHECK(code.contains("::ladybyte::ui::declarative::ListMenu(Li("));
+  CHECK(code.contains("Dl(Dt("));
+  CHECK_FALSE(code.contains("LiProps"));
+  code = generate(parse("return <MenuBar><Menu title='File'><MenuItem label='Open'/></Menu></MenuBar>;", false, Profile::ladybyte));
+  CHECK(code.contains("MenuBar(Menu("));
+  CHECK(code.contains("MenuItem("));
+  CHECK_FALSE(code.contains("ListMenu("));
+  CHECK_FALSE(generate(parse("return <Menu>{title}</Menu>;", false, Profile::ladybyte)).contains("ListMenu("));
+  CHECK_THROWS_AS(parse("return <Ul><Label>Invalid</Label></Ul>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Dl><Li>Invalid</Li></Dl>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Ol>Bare text</Ol>;", false, Profile::ladybyte), Diagnostic);
+  CHECK(generate(parse("return <Ul id='custom'><Li/></Ul>;")).contains("UlProps"));
+}
