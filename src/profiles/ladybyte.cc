@@ -119,7 +119,7 @@ namespace lbx {
       for (std::string_view base : {"Panel", "Toolbar", "Label", "Button", "CheckBox",
         "RadioButton", "Switch", "TextInput", "TextArea", "Image", "Canvas",
         "Slider", "ProgressBar", "SpinBox", "ComboBox", "Select", "ScrollBar",
-        "ColorPicker", "DatePicker", "FocusScope", "Portal", "Popup", "Popover", "Dialog", "Div", "Span", "Address",
+        "FileInput", "ColorPicker", "DatePicker", "FocusScope", "Portal", "Popup", "Popover", "Dialog", "Div", "Span", "Address",
         "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav",
         "Section", "Search", "Figure", "Figcaption", "Window", "Body",
         "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Meter", "Table", "Caption", "Colgroup", "Col", "Thead", "Tbody", "Tfoot", "Tr", "Th", "Td", "Details", "Summary"})
