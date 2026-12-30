@@ -39,6 +39,8 @@ namespace lbx {
       /// Translation profile of the parsed unit.
       Profile profile = Profile::core;
       std::vector<TextEdit> edits{};
+      /// Contextual Ladybyte phrasing element (not a visual widget).
+      bool inlineMarkup = false;
   };
 
   /// Print syntax nodes with source positions.

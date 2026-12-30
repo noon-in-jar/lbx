@@ -1,5 +1,6 @@
 #include <lbx/parser.h>
 #include <set>
+#include <algorithm>
 
 #include "profiles/rules.h"
 #include "scanner.h"
@@ -64,13 +65,19 @@ namespace lbx {
           return slice(start);
         }
 
-        Node content(char quote, Location start) {
+        Node content(char quote, Location start, bool preserveInline = false) {
           auto value = node(quote ? Kind::string : Kind::text, start);
           auto& result = value.value;
           while (!done() && (quote ? peek() != quote : peek() != '<' && peek() != '{')) {
             if (!quote && space(peek())) {
               auto begin = pos.offset;
               blanks();
+              if (preserveInline) {
+                if (pos.offset - begin > 1 || input[begin] != ' ')
+                  value.edits.push_back({result.size(), begin, pos.offset});
+                result += ' ';
+                continue;
+              }
               if (done() || peek() == '<' || peek() == '{') {
                 break;
               }
@@ -157,7 +164,7 @@ namespace lbx {
           return attr;
         }
 
-        Node markup() {
+        Node markup(bool inlineContext = false) {
           auto start = pos;
           if (++nesting > 256) {
             error(start, "markup nesting limit exceeded", "LBX1010");
@@ -166,6 +173,10 @@ namespace lbx {
           bool fragment = take(">");
           auto element =
             node(fragment ? Kind::fragment : Kind::element, start, fragment ? "" : name(true));
+          element.inlineMarkup = profile == Profile::ladybyte && inlineContext && detail::inlineTag(element.value);
+          const bool richCandidate = profile == Profile::ladybyte &&
+            (element.inlineMarkup || detail::richTextRoot(element.value));
+          std::vector<std::pair<std::size_t, Node>> plainText;
           std::set<std::string> seen;
           bool namedProperty = false;
           bool closed = false;
@@ -256,7 +267,7 @@ namespace lbx {
               until("-->", child, "markup comment");
               element.children.push_back(node(Kind::comment, child, slice(child)));
             } else if (peek() == '<') {
-              element.children.push_back(markup());
+              element.children.push_back(markup(richCandidate));
             } else if (peek() == '{') {
               auto expr = cpp(true);
               if (!expr.children.empty()) {
@@ -264,9 +275,26 @@ namespace lbx {
               }
             } else {
               auto text = content(0, child);
-              if (!text.value.empty()) {
+              if (richCandidate) {
+                // Preserve spaces at phrasing boundaries only when rich
+                // markup is present; ordinary LBX text stays compatible.
+                pos = child;
+                auto inlineText = content(0, child, true);
+                if (!inlineText.value.empty()) {
+                  plainText.emplace_back(element.children.size(), std::move(text));
+                  element.children.push_back(std::move(inlineText));
+                }
+              } else if (!text.value.empty()) {
                 element.children.push_back(std::move(text));
               }
+            }
+          }
+          if (richCandidate && !element.inlineMarkup &&
+              !std::ranges::any_of(element.children, [](const auto& child) { return child.inlineMarkup; })) {
+            for (auto it = plainText.rbegin(); it != plainText.rend(); ++it) {
+              auto target = element.children.begin() + it->first;
+              if (it->second.value.empty()) element.children.erase(target);
+              else *target = std::move(it->second);
             }
           }
           element.range.end = pos;

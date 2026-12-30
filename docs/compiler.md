@@ -88,3 +88,54 @@ segments project by relative byte offset. Length-changing transforms such as
 an entity, escape or method rename return the whole corresponding span.
 Queries return intersections in output order. A generated point with no
 origin returns an empty optional. Queries currently scan segments linearly.
+
+
+### Ladybyte contextual inline text
+
+In the Ladybyte profile, Label and semantic text blocks (H1–H6, P, Pre,
+Blockquote) recognize nested phrasing tags in context. For example
+`<P>Hello <Strong>world <Em>again</Em></Strong>!</P>` lowers to a single
+`P().richText(RichText::join(...))` builder, preserving whitespace at
+inline boundaries. The markup grammar and Core profile are unchanged.
+Supported inline names are Strong, Em, B, I, Code, Kbd, Samp, Small, Sub,
+Sup, Span, Br, Abbr, Bdi, Bdo, Cite, Data, Dfn, Mark, Q, S, Time, U, Var,
+Ins, Del and Wbr. Abbr accepts title, Data value, Time/Ins/Del datetime,
+Q/Ins/Del cite, and Bdi/Bdo dir. Bdo requires ltr or rtl. Br and Wbr are
+empty. Inline widgets and unsupported attributes produce diagnostics.
+This requires the matching Ladybyte RichText API; Link activation and Ruby
+annotation layout are not included in this compiler slice.
+
+
+### Contextual ruby annotations
+
+`<P><Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby></P>`
+lowers to a single retained rich-text description with Ruby, Rt and Rp
+marks. The Ladybyte profile requires Rt/Rp to be direct Ruby children,
+each Rt to follow base phrasing, and the pair to contain no nested ruby
+or Br/Wbr. Runtime C++ expressions are validated by the owned RichText
+model. Core-profile and standalone custom components are unchanged.
+
+### Ladybyte semantic lists
+
+The Ladybyte profile recognizes `Ul`, `Ol`, `Li`, `Dl`, `Dt`, `Dd` and
+`ListMenu` as semantic containers. Literal list content should be enclosed
+in the member elements. Components and expressions may supply member
+descriptions dynamically. A standalone `Menu` with list children lowers to
+`ListMenu(...)`; a titled or expression-only legacy command menu or a menu under `MenuBar` keeps
+the existing command-menu factory. Use explicit `ListMenu` for dynamic list children.
+The Core profile does not reinterpret any
+of these names.
+
+
+### Inline links and CSS
+
+Contextual `A` requires a safe `href` (HTTP(S), mailto, relative path or
+fragment); nested links, including links inside Ruby base/reading nodes,
+are rejected. An outer link can wrap Ruby. Use the Ladybyte text block's
+`onLinkActivated` handler for host-mediated navigation. Executable
+or unsupported URL schemes are rejected by the shared runtime.
+
+Supported inline nodes accept literal or expression-valued `class`, `id`
+and `style` attributes. These are retained in the shared RichText tree,
+not emitted as separate mounted widgets. The matching Ladybyte SDK defines
+the portable text-and-paint CSS subset and validation.

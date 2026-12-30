@@ -257,7 +257,7 @@ TEST_CASE("Ladybyte Window, Body and text block widgets lower to shared builders
   CHECK_THROWS_AS(parse("return <Window><P>wrong</P></Window>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Window><Body/><Body/></Window>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <H2 text='one'>two</H2>;", false, Profile::ladybyte), Diagnostic);
-  CHECK_THROWS_AS(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte), Diagnostic);
+  CHECK(generate(parse("return <P>before<Strong>bold</Strong></P>;", false, Profile::ladybyte)).contains("RichText::mark"));
   CHECK_THROWS_AS(parse("return <Br>text</Br>;", false, Profile::ladybyte), Diagnostic);
 }
 
@@ -288,4 +288,155 @@ TEST_CASE("Ladybyte Style preserves literal CSS and creates a nearest component 
   CHECK_THROWS_AS(parse("return <Panel><Style text=\"x\"/></Panel>;", false, Profile::ladybyte), Diagnostic);
   CHECK_THROWS_AS(parse("return <Panel><Style>Button {color:red;}</Panel>;", false, Profile::ladybyte), Diagnostic);
   CHECK(generate(parse("return <Style>text</Style>;")) == "return Style(\"text\");");
+}
+
+TEST_CASE("Ladybyte contextual inline nodes preserve text and reject widget children") {
+  const auto code = generate(parse("return <P>Hello <Strong>bold <Em>{word}</Em></Strong> text <Bdi dir='rtl'>שלום</Bdi><Br/><Wbr/><Abbr title='abc'>A</Abbr></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("\"Hello \""));
+  CHECK(code.contains("\"bold \""));
+  CHECK(code.contains("\" text \""));
+  CHECK(code.contains("InlineTag::Bdi"));
+  CHECK(code.contains("InlineTag::Wbr"));
+  CHECK(code.contains("::std::string(\"rtl\")"));
+  CHECK(code.contains("::std::string(\"abc\")"));
+  CHECK_FALSE(code.contains("StrongProps"));
+  for (auto invalid : {"<P><Strong><Button/></Strong></P>", "<P><Br>text</Br></P>",
+      "<P><Wbr><Em/></Wbr></P>", "<P><Bdo>text</Bdo></P>", "<P><Bdo dir='auto'>text</Bdo></P>",
+      "<P><Strong onclick='x'>text</Strong></P>", "<P text='conflict'><Em>x</Em></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <Span>plain</Span>;", false, Profile::ladybyte)).contains("Span(::ladybyte::ui::declarative::Label("));
+  CHECK(generate(parse("return <Strong>plain</Strong>;")).contains("Strong("));
+}
+
+
+TEST_CASE("Ladybyte Ruby, Rt and Rp preserve contextual Unicode phrasing") {
+  auto code = generate(parse("return <P><Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>{reading}</Rt></Ruby>!</P>;",
+    false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::Ruby"));
+  CHECK(code.contains("InlineTag::Rt"));
+  CHECK(code.contains("InlineTag::Rp"));
+  CHECK(code.contains("(reading)"));
+  for (auto invalid : {"<P><Rt>reading</Rt></P>", "<P><Strong><Rp>(</Rp></Strong></P>",
+      "<P><Ruby>base</Ruby></P>", "<P><Ruby><Rt>reading</Rt></Ruby></P>",
+      "<P><Ruby>base<Br/><Rt>reading</Rt></Ruby></P>",
+      "<P><Ruby>base<Rt><Ruby>x<Rt>y</Rt></Ruby></Rt></Ruby></P>",
+      "<P><Ruby>base<Rp>(</Rp></Ruby></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <Ruby>plain</Ruby>;")).contains("Ruby("));
+}
+
+TEST_CASE("Ladybyte inline anchors preserve href and reject nested links") {
+  const auto code = generate(parse("return <P onLinkActivated={open}>hello <A href={target}><Em>world</Em></A></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::A"));
+  CHECK(code.contains("onLinkActivated"));
+  CHECK(code.contains("target"));
+  auto rubyLink = generate(parse("return <P><A href='word'><Ruby>漢<Rt>かん</Rt></Ruby></A></P>;", false, Profile::ladybyte));
+  CHECK(rubyLink.contains("InlineTag::A"));
+  CHECK(rubyLink.contains("InlineTag::Ruby"));
+  CHECK_THROWS_AS(parse("return <P><Ruby><A href='x'>漢</A><Rt>かん</Rt></Ruby></P>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <P><Ruby>漢<Rt><A href='x'>かん</A></Rt></Ruby></P>;", false, Profile::ladybyte), Diagnostic);
+  for (auto invalid : {"<P><A>missing</A></P>", "<P><A href='x'><Strong><A href='y'>nested</A></Strong></A></P>"}) {
+    CHECK_THROWS_AS(parse(std::string("return ") + invalid + ";", false, Profile::ladybyte), Diagnostic);
+  }
+  CHECK(generate(parse("return <A href='x'>element</A>;")).contains("A("));
+}
+
+TEST_CASE("Ladybyte inline CSS attributes lower to retained inline metadata") {
+  const auto code = generate(parse("return <P><Strong id='word' class='vocab'><Span style={css}>A</Span></Strong></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::Strong"));
+  CHECK(code.contains("InlineTag::Span"));
+  CHECK(code.contains("{\"id\", ::std::string(\"word\")}"));
+  CHECK(code.contains("{\"class\", ::std::string(\"vocab\")}"));
+  CHECK(code.contains("{\"style\", ::std::string((css))}"));
+  CHECK_FALSE(code.contains(".id("));
+  CHECK_FALSE(code.contains(".css("));
+  CHECK_THROWS_AS(parse("return <P><Span style>A</Span></P>;", false, Profile::ladybyte), Diagnostic);
+}
+
+TEST_CASE("Styled inline links can contain styled Ruby annotations") {
+  const auto code = generate(parse("return <P><A href='word' class='term' style='--ink:red'><Ruby id='vocab'>漢<Rt style='color:var(--ink)'>かん</Rt></Ruby></A></P>;", false, Profile::ladybyte));
+  CHECK(code.contains("InlineTag::A"));
+  CHECK(code.contains("InlineTag::Ruby"));
+  CHECK(code.contains("InlineTag::Rt"));
+  CHECK(code.contains("color:var(--ink)"));
+}
+
+TEST_CASE("Ladybyte semantic lists lower without interfering with command menus") {
+  auto code = generate(parse("return <Main><Ol><Li>First</Li><Li><Ul><Li>Nested</Li></Ul></Li></Ol><Menu id='list'><Li>Action</Li></Menu><Dl><Dt>Term</Dt><Dd>Value</Dd></Dl></Main>;", false, Profile::ladybyte));
+  CHECK(code.contains("Ol(Li("));
+  CHECK(code.contains("::ladybyte::ui::declarative::ListMenu(Li("));
+  CHECK(code.contains("Dl(Dt("));
+  CHECK_FALSE(code.contains("LiProps"));
+  code = generate(parse("return <MenuBar><Menu title='File'><MenuItem label='Open'/></Menu></MenuBar>;", false, Profile::ladybyte));
+  CHECK(code.contains("MenuBar(Menu("));
+  CHECK(code.contains("MenuItem("));
+  CHECK_FALSE(code.contains("ListMenu("));
+  CHECK_FALSE(generate(parse("return <Menu>{title}</Menu>;", false, Profile::ladybyte)).contains("ListMenu("));
+  CHECK_THROWS_AS(parse("return <Ul><Label>Invalid</Label></Ul>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Dl><Li>Invalid</Li></Dl>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Ol>Bare text</Ol>;", false, Profile::ladybyte), Diagnostic);
+  CHECK(generate(parse("return <Ul id='custom'><Li/></Ul>;")).contains("UlProps"));
+}
+
+TEST_CASE("Ladybyte form composition uses existing label and control builders") {
+  auto code = generate(parse("return <Form><Fieldset><Legend>Account</Legend><Label for='user'>Username</Label><TextInput id='user' name='username'/><Output>OK</Output></Fieldset><Meter value={0.5}/><Button role={ButtonRole::Submit}>Go</Button></Form>;", false, Profile::ladybyte));
+  CHECK(code.contains("Form(Fieldset(Legend("));
+  CHECK(code.contains(".labelFor("));
+  CHECK(code.contains(".formName("));
+  CHECK(code.contains("Output("));
+  CHECK(code.contains("Meter()"));
+  CHECK(code.contains(".role("));
+  CHECK_THROWS_AS(parse("return <Form><Panel><Form/></Panel></Form>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Fieldset><TextInput/><Legend>Late</Legend></Fieldset>;", false, Profile::ladybyte), Diagnostic);
+}
+
+TEST_CASE("Ladybyte contextual select choices and datalist lower as values") {
+  auto code = generate(parse("return <Panel><Select selectedIndex={1}><Option value='de'>German</Option><Optgroup label='Other' disabled><Option>French</Option></Optgroup></Select><TextInput><Datalist><Option value='Berlin'>Berlin</Option></Datalist></TextInput></Panel>;", false, Profile::ladybyte));
+  CHECK(code.contains("Option(\"German\")"));
+  CHECK(code.contains(".value(\"de\")"));
+  CHECK(code.contains("Optgroup(Option(\"French\"))"));
+  CHECK(code.contains("Datalist("));
+  CHECK_FALSE(code.contains("OptionProps"));
+  CHECK_THROWS_AS(parse("return <Panel><Option>Invalid</Option></Panel>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Select><Optgroup><Optgroup/></Optgroup></Select>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <TextInput><Datalist/><Datalist/></TextInput>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <Select items={items}><Option/></Select>;", false, Profile::ladybyte), Diagnostic);
+  CHECK_THROWS_AS(parse("return <TextArea><Datalist/></TextArea>;", false, Profile::ladybyte), Diagnostic);
+}
+
+TEST_CASE("Ladybyte validates semantic table content and lowers span and scope") {
+  auto code=generate(parse("return <Table><Caption>Words</Caption><Colgroup><Col span='2'/></Colgroup><Thead><Tr><Th scope='col' colspan='2'>Head</Th></Tr></Thead><Tbody><Tr><Td>Word</Td><Td>Value</Td></Tr></Tbody><Tfoot><Tr><Td colspan={2}>End</Td></Tr></Tfoot></Table>;",false,Profile::ladybyte));
+  CHECK(code.contains("Table(")); CHECK(code.contains("Colgroup("));
+  CHECK(code.contains(".columnSpan(2)")); CHECK(code.contains(".headerScope(\"col\")"));
+  CHECK_THROWS_AS(parse("return <Panel><Td/></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tbody/><Caption/></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr/><Tbody/></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Thead><Td/></Thead></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr><Td colspan='0'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Table><Tr><Td rowspan='2'/></Tr></Table>;",false,Profile::ladybyte),Diagnostic);
+}
+
+TEST_CASE("Ladybyte details and summary compile semantic disclosure bindings") {
+  auto code=generate(parse("return <Details bind:open={state}><Summary>Answer</Summary><P>Body</P></Details>;",false,Profile::ladybyte));
+  CHECK(code.contains("Details("));CHECK(code.contains("Summary("));CHECK(code.contains("bindOpen("));
+  CHECK_THROWS_AS(parse("return <Panel><Summary>Bad</Summary></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Details><P/><Summary>Late</Summary></Details>;",false,Profile::ladybyte),Diagnostic);
+}
+
+TEST_CASE("Ladybyte recognizes Popover scoped styles and existing open binding") {
+  auto code=generate(parse("return <Popover bind:open={open}><Style>Popover {padding:4px}</Style><Label>Content</Label></Popover>;",false,Profile::ladybyte));
+  CHECK(code.contains("Popover("));CHECK(code.contains(".bindOpen("));CHECK(code.contains("withStyles("));
+}
+
+TEST_CASE("Ladybyte Picture and Source lower to responsive image builders") {
+  const auto code=generate(parse("return <Picture src='app://fallback.png' alt='Cover'><Source media='(min-width: 700px)' srcset='app://wide.png 1x, app://wide2.png 2x'/></Picture>;",false,Profile::ladybyte));
+  CHECK(code.contains("Picture(auto(Source().media("));
+  CHECK(code.contains(".srcset("));
+  CHECK(code.contains(".src("));
+  CHECK_THROWS_AS(parse("return <Panel><Source srcset='app://a.png'/></Panel>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Source/></Picture>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Source srcset='app://a.png'>oops</Source></Picture>;",false,Profile::ladybyte),Diagnostic);
+  CHECK_THROWS_AS(parse("return <Picture><Button>Bad</Button></Picture>;",false,Profile::ladybyte),Diagnostic);
 }
