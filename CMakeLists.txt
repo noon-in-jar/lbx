@@ -44,3 +44,20 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING AND (PROJECT_IS_TOP_LEVEL OR TARGE
     endif()
     add_subdirectory(tests)
 endif()
+
+if(EMSCRIPTEN)
+    # Parser recovery and profile validation use C++ exceptions.
+    target_compile_options(lbx-compiler PUBLIC -fwasm-exceptions)
+    target_link_options(lbx-compiler INTERFACE -fwasm-exceptions)
+    add_executable(lbx-wasm tools/wasm/bindings.cc)
+    target_link_libraries(lbx-wasm PRIVATE lbx::compiler)
+    set_target_properties(lbx-wasm PROPERTIES OUTPUT_NAME lbx SUFFIX ".cjs")
+    target_link_options(lbx-wasm PRIVATE --bind --no-entry
+        -sMODULARIZE=1 -sEXPORT_NAME=createLbx -sENVIRONMENT=node
+        -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4194304 -sFILESYSTEM=0)
+    if(BUILD_TESTING)
+        find_program(LBX_NODE node REQUIRED)
+        add_test(NAME wasm COMMAND "${LBX_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm.cjs"
+            "$<TARGET_FILE:lbx-wasm>")
+    endif()
+endif()

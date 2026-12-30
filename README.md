@@ -30,6 +30,41 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/build/install"
 ```
 
+## Embed LBX in a VS Code extension
+
+Build once with Emscripten, CMake 4 and Node.js on the release machine.
+
+```sh
+emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=MinSizeRel -DBUILD_TESTING=ON
+cmake --build build-wasm --target lbx-wasm
+ctest --test-dir build-wasm --output-on-failure
+```
+
+Copy `build-wasm/lbx.cjs` and `build-wasm/lbx.wasm` together into the
+extension's `vendor/lbx/` directory and include both unchanged in the VSIX.
+The Node extension host can load them on any platform with WebAssembly
+exception support. Users need no compiler installation.
+
+```js
+const createLbx = require('./vendor/lbx/lbx.cjs');
+const compiler = createLbx();
+
+async function checkDocument(document, profile = 'core') {
+  const lbx = await compiler;
+  return lbx.check(document.getText(), document.fileName, profile);
+}
+```
+
+Use `core` or `ladybyte`. Each diagnostic has a half-open UTF-8 byte
+range. Convert offsets to UTF-16 before calling VS Code's `positionAt`.
+For C++ output, `lbx.compile(source, filename, profile)` returns
+`{ code }` or `{ error }` with the first diagnostic. Calls are synchronous
+after initialization. Consider a worker for large documents.
+
+This module operates on in-memory source. It does not speak LSP.
+To replace a bundled native server, the extension must publish diagnostics
+itself and provide any other server features it needs.
+
 ## Use the compiler
 
 ```sh
